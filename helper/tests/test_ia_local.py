@@ -913,6 +913,41 @@ class ModelDeleteSafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((folder / "model.gguf").read_bytes()[:4], b"GGUF")
         self.assertEqual(list(root.glob(".*.deleting-*")), [])
 
+class RuntimeInstallConcurrencyTests(unittest.TestCase):
+    def test_same_variant_install_workers_are_serialized(self):
+        import threading
+        import time
+
+        active = 0
+        maximum_active = 0
+        calls = 0
+        guard = threading.Lock()
+
+        def fake_worker(jid, variant):
+            nonlocal active, maximum_active, calls
+            with guard:
+                active += 1
+                calls += 1
+                maximum_active = max(maximum_active, active)
+            time.sleep(0.04)
+            with guard:
+                active -= 1
+
+        with mock.patch.object(ia_local, "_install_runtime_worker_locked", side_effect=fake_worker):
+            first = threading.Thread(target=ia_local._install_runtime_worker, args=("runtime-one", "win-cpu-x64"))
+            second = threading.Thread(target=ia_local._install_runtime_worker, args=("runtime-two", "win-cpu-x64"))
+            first.start()
+            second.start()
+            first.join(timeout=2)
+            second.join(timeout=2)
+
+        self.assertFalse(first.is_alive())
+        self.assertFalse(second.is_alive())
+        self.assertEqual(calls, 2)
+        self.assertEqual(maximum_active, 1)
+        self.assertEqual(ia_local._RUNTIME_INSTALL_LOCKS, {})
+
+
 class DuplicateRuntimeInstallTests(unittest.TestCase):
     def test_worker_skips_download_when_runtime_already_installed(self):
         jid = "duplicate-runtime-job"
