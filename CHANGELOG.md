@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Download staging now removes partial `.part` files even when a worker is cancelled or interrupted by a `BaseException`, while re-raising the interruption unchanged.
 - Per-model and per-runtime lock registries now release their reference counts even if waiting to acquire a lock is interrupted, preventing stale registry entries after exceptional thread exits.
 - The local AI status endpoint now snapshots process metadata and recent jobs under the shared state lock, avoiding mixed runtime fields and mutable job objects in concurrent responses.
 - GGUF import now serializes its final folder publication with activation and deletion locks, preventing a newly visible imported model from racing with management operations.
