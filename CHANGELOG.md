@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- GGUF import filename validation regression coverage now includes invalid extensions, empty names, Windows reserved device names, and path-like input sanitization.
 - Imported GGUF filenames now normalize the extension to lowercase so uppercase `.GGUF` imports remain discoverable on case-sensitive systems; regression test added.
 - Model publication now rejects directory destinations as well as symlinks and invalid staging files, avoiding unexpected directory moves into backup paths; regression test added.
 - Model file publication now rejects symbolic-link destinations (including dangling links) and symlinked/invalid staging inputs before moving any files; regression tests added.
