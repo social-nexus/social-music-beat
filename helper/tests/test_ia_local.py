@@ -868,6 +868,25 @@ class ModelDeleteSafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((folder / "model.gguf").read_bytes()[:4], b"GGUF")
         self.assertEqual(list(root.glob(".*.deleting-*")), [])
 
+class DuplicateModelDownloadTests(unittest.TestCase):
+    def test_queued_worker_skips_network_if_model_is_already_installed(self):
+        root = Path(TEMP_DATA) / "duplicate-model-download"
+        model_id = "qwen3-4b-q4km"
+        model_meta = ia_local.MODEL_CATALOG[model_id]
+        model_dir = root / model_id
+        model_dir.mkdir(parents=True, exist_ok=True)
+        model_file = model_dir / model_meta["filename"]
+        model_file.write_bytes(b"GGUF" + b"x" * 32)
+        jid = "duplicate-download-job"
+        with mock.patch.multiple(ia_local, MODELS_DIR=root), \
+             mock.patch.object(ia_local, "_assert_models_root_safe"), \
+             mock.patch.object(ia_local, "_hf_file_digest", side_effect=AssertionError("network metadata lookup should be skipped")):
+            ia_local.JOBS[jid] = {"status": "queued", "progress": 0, "message": "queued"}
+            ia_local._download_model_worker_locked(jid, model_id)
+        self.assertEqual(ia_local.JOBS[jid]["status"], "done")
+        self.assertEqual(ia_local.JOBS[jid]["progress"], 100)
+        self.assertIn("já estava instalado", ia_local.JOBS[jid]["message"].lower())
+
 class ModelImportAtomicityTests(unittest.IsolatedAsyncioTestCase):
     async def _request(self):
         from starlette.requests import Request
