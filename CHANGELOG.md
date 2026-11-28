@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Runtime backup recovery now treats dangling destination symlinks as occupied paths, preserving valid backups instead of replacing unexpected links; regression test added.
 - Runtime discovery and staged activation now reject zero-byte llama-server executables, preventing incomplete files from being treated as a healthy installation.
 - Runtime backup recovery now rejects empty executables and verifies the candidate remains inside its backup directory before restoring; regression test added.
 - Runtime install workers now recheck the installed binary before network downloads, skipping redundant queued installs; regression test added.
