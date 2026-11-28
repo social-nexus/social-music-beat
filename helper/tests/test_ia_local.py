@@ -553,6 +553,35 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertEqual((final / "llama-server").read_text(encoding="utf-8"), "old-install")
         self.assertTrue(staged.exists())
 
+    def test_runtime_swap_interruption_restores_previous_install(self):
+        root = Path(TEMP_DATA) / "runtime-swap-interrupted"
+        final = root / "runtime"
+        staged = root / ".runtime.staging"
+        final.mkdir(parents=True, exist_ok=True)
+        staged.mkdir(parents=True, exist_ok=True)
+        (final / "llama-server").write_text("previous-runtime", encoding="utf-8")
+        (staged / "llama-server").write_text("replacement-runtime", encoding="utf-8")
+        real_replace = ia_local.os.replace
+        calls = 0
+
+        def interrupt_after_activation(source, destination):
+            nonlocal calls
+            calls += 1
+            result = real_replace(source, destination)
+            if calls == 2:
+                raise KeyboardInterrupt("runtime swap interrupted")
+            return result
+
+        with mock.patch.object(ia_local.os, "replace", side_effect=interrupt_after_activation):
+            with self.assertRaisesRegex(KeyboardInterrupt, "runtime swap interrupted"):
+                ia_local._replace_runtime_directory(
+                    staged, final, expected_binary="llama-server"
+                )
+        self.assertEqual((final / "llama-server").read_text(encoding="utf-8"), "previous-runtime")
+        self.assertTrue(staged.exists())
+        self.assertEqual((staged / "llama-server").read_text(encoding="utf-8"), "replacement-runtime")
+        self.assertFalse(any(root.glob(".runtime.backup-*")))
+
     def test_runtime_swap_validates_active_binary_before_backup_cleanup(self):
         root = Path(TEMP_DATA) / "runtime-swap-validation"
         final = root / "runtime"
