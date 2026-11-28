@@ -945,7 +945,7 @@ class OperationLockRegistryCleanupTests(unittest.TestCase):
 
         model_id = "test-interrupted-model-lock"
         with ia_local._MODEL_LOCKS_GUARD:
-            ia_local._MODEL_LOCKS[model_id] = (BrokenLock(), 1)
+            ia_local._MODEL_LOCKS[model_id] = (BrokenLock(), 0)
         with self.assertRaisesRegex(RuntimeError, "interrupted acquire"):
             with ia_local._model_operation_lock(model_id):
                 self.fail("lock acquisition should fail")
@@ -960,7 +960,7 @@ class OperationLockRegistryCleanupTests(unittest.TestCase):
 
         variant = "test-interrupted-runtime-lock"
         with ia_local._RUNTIME_INSTALL_LOCKS_GUARD:
-            ia_local._RUNTIME_INSTALL_LOCKS[variant] = (BrokenLock(), 1)
+            ia_local._RUNTIME_INSTALL_LOCKS[variant] = (BrokenLock(), 0)
         with self.assertRaisesRegex(RuntimeError, "interrupted acquire"):
             with ia_local._runtime_install_lock(variant):
                 self.fail("lock acquisition should fail")
