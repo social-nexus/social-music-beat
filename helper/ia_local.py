@@ -531,7 +531,7 @@ def _runtime_binary(variant: str) -> Path | None:
         resolved_root = root.resolve()
         candidates = []
         for p in root.rglob(meta["binary"]):
-            if p.is_symlink() or not p.is_file():
+            if p.is_symlink() or not p.is_file() or p.stat().st_size <= 0:
                 continue
             try:
                 p.resolve().relative_to(resolved_root)
@@ -553,7 +553,8 @@ def _replace_runtime_directory(staged: Path, final: Path, *, expected_binary: st
         raise ValueError("A pasta instalada do runtime é um link simbólico; substituição bloqueada.")
     if expected_binary:
         staged_binary = next(
-            (p for p in staged.rglob(expected_binary) if p.is_file() and not p.is_symlink()),
+            (p for p in staged.rglob(expected_binary)
+             if p.is_file() and not p.is_symlink() and p.stat().st_size > 0),
             None,
         )
         if staged_binary is None:
@@ -574,7 +575,8 @@ def _replace_runtime_directory(staged: Path, final: Path, *, expected_binary: st
             raise ValueError("A pasta ativada do runtime é inválida.")
         if expected_binary:
             active_binary = next(
-                (p for p in final.rglob(expected_binary) if p.is_file() and not p.is_symlink()),
+                (p for p in final.rglob(expected_binary)
+                 if p.is_file() and not p.is_symlink() and p.stat().st_size > 0),
                 None,
             )
             if active_binary is None:
