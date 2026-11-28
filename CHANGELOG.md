@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Model download workers now recheck the installed file under the model lock and skip redundant queued downloads; regression coverage added.
 - Added regression coverage ensuring active-model deletion aborts and preserves GGUF files when runtime shutdown fails.
 - Local AI model activation failures now refresh runtime status before displaying the localized error, keeping UI state synchronized after failed starts/stops.
 - Runtime state is retained when process shutdown fails, so status does not falsely report a stubborn llama-server as stopped; regression test added.
