@@ -1960,6 +1960,11 @@ class ImportedFilenameNormalizationTests(unittest.TestCase):
         self.assertEqual(ia_local._safe_import_filename("MyModel.GGUF"), "MyModel.gguf")
         self.assertEqual(ia_local._safe_import_filename("nested\\\\folder\\\\MODEL.GgUf"), "MODEL.gguf")
 
+    def test_long_import_filename_preserves_extension_and_limit(self):
+        result = ia_local._safe_import_filename("x" * 500 + ".GGUF")
+        self.assertTrue(result.endswith(".gguf"))
+        self.assertLessEqual(len(result), 180)
+
     def test_import_filename_rejects_non_gguf_and_handles_reserved_names(self):
         for invalid in ("model.bin", "", None):
             with self.assertRaises(ia_local.HTTPException):
