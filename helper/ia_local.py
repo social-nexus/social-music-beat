@@ -41,17 +41,23 @@ def _model_operation_lock(model_id: str):
     with _MODEL_LOCKS_GUARD:
         lock, users = _MODEL_LOCKS.get(model_id, (threading.RLock(), 0))
         _MODEL_LOCKS[model_id] = (lock, users + 1)
-    lock.acquire()
+    acquired = False
     try:
+        lock.acquire()
+        acquired = True
         yield
     finally:
-        lock.release()
+        if acquired:
+            lock.release()
+        # Also release the registry reference if acquisition itself was interrupted.
         with _MODEL_LOCKS_GUARD:
-            current_lock, users = _MODEL_LOCKS[model_id]
-            if current_lock is lock and users == 1:
-                _MODEL_LOCKS.pop(model_id, None)
-            elif current_lock is lock:
-                _MODEL_LOCKS[model_id] = (lock, users - 1)
+            current = _MODEL_LOCKS.get(model_id)
+            if current and current[0] is lock:
+                users = current[1]
+                if users <= 1:
+                    _MODEL_LOCKS.pop(model_id, None)
+                else:
+                    _MODEL_LOCKS[model_id] = (lock, users - 1)
 JOBS: dict[str, dict] = {}
 PROCESS: subprocess.Popen | None = None
 ACTIVE_MODEL: str | None = None
@@ -612,17 +618,23 @@ def _runtime_install_lock(variant: str):
     with _RUNTIME_INSTALL_LOCKS_GUARD:
         lock, users = _RUNTIME_INSTALL_LOCKS.get(variant, (threading.Lock(), 0))
         _RUNTIME_INSTALL_LOCKS[variant] = (lock, users + 1)
-    lock.acquire()
+    acquired = False
     try:
+        lock.acquire()
+        acquired = True
         yield
     finally:
-        lock.release()
+        if acquired:
+            lock.release()
+        # Do not leak a registry reference if waiting for the lock is interrupted.
         with _RUNTIME_INSTALL_LOCKS_GUARD:
-            current_lock, users = _RUNTIME_INSTALL_LOCKS[variant]
-            if current_lock is lock and users == 1:
-                _RUNTIME_INSTALL_LOCKS.pop(variant, None)
-            elif current_lock is lock:
-                _RUNTIME_INSTALL_LOCKS[variant] = (lock, users - 1)
+            current = _RUNTIME_INSTALL_LOCKS.get(variant)
+            if current and current[0] is lock:
+                users = current[1]
+                if users <= 1:
+                    _RUNTIME_INSTALL_LOCKS.pop(variant, None)
+                else:
+                    _RUNTIME_INSTALL_LOCKS[variant] = (lock, users - 1)
 
 
 def _install_runtime_worker(jid: str, variant: str):
