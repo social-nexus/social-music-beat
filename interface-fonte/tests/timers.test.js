@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 const checks = [
+  ["local model deletion is confirmed and localized before request", /window\.confirm\(tx\("deleteModelConfirm"\)\)[\s\S]*?http\("\/api\/ai\/models\/" \+ encodeURIComponent\(model\), \{ method: "DELETE" \}\)/],
+  ["local model deletion button is disabled while busy and requires an installed model", /disabled=\{busy \|\| !installedSelected\} onClick=\{deleteModel\}/],
   ["local AI job polling has a finite 3-hour safety timeout", /const maxWaitMs = 3 \* 60 \* 60 \* 1000/],
   ["local AI job polling tolerates up to four consecutive transient errors", /consecutivePollErrors >= 5/],
   ["local AI polling encodes the job identifier in its URL", /encodeURIComponent\(id\)/],
