@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { UI_TEXT, localeCoverage, uiText } from "../src/i18n.js";
 
 const requiredLocales = ["pt", "en", "es"];
-const requiredKeys = ["errAudioPlayback", "errAudioConvert", "errOperationFailed", "errWhisperJobFailed", "msgStoppingEngine"];
+const requiredKeys = ["errAudioPlayback", "errAudioConvert", "errOperationFailed", "errWhisperJobFailed", "msgStoppingEngine", "msgRuntimeInstalled", "msgDownloadedModelVerified"];
 let failed = false;
 const source = readFileSync(new URL("../src/i18n.js", import.meta.url), "utf8");
 
@@ -56,6 +56,20 @@ for (const locale of requiredLocales) {
   }
 }
 
+
+const installSuccessMessages = {
+  pt: {msgRuntimeInstalled: "Motor instalado e verificado.", msgDownloadedModelVerified: "Modelo instalado e verificado."},
+  en: {msgRuntimeInstalled: "Runtime installed and verified.", msgDownloadedModelVerified: "Model downloaded and verified."},
+  es: {msgRuntimeInstalled: "Motor instalado y verificado.", msgDownloadedModelVerified: "Modelo descargado y verificado."},
+};
+for (const locale of requiredLocales) {
+  for (const [key, expected] of Object.entries(installSuccessMessages[locale])) {
+    if (uiText(locale, key) !== expected) {
+      failed = true;
+      console.error(`Locale ${locale}: expected ${key}="${expected}", got "${uiText(locale, key)}"`);
+    }
+  }
+}
 
 const localizedAuditLabels = {
   pt: {"deleteFileConfirm":"Isso apaga o arquivo.","captionLines":"linhas","captionMode":"modo","wordsMatched":"das palavras casaram","alignmentQuality":"qualidade do encaixe","bandOnly":"só a banda"},
