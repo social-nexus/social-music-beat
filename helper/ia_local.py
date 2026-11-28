@@ -602,7 +602,36 @@ def _replace_runtime_directory(staged: Path, final: Path, *, expected_binary: st
         shutil.rmtree(backup, ignore_errors=True)
 
 
+_RUNTIME_INSTALL_LOCKS_GUARD = threading.Lock()
+_RUNTIME_INSTALL_LOCKS: dict[str, tuple[threading.Lock, int]] = {}
+
+
+@contextmanager
+def _runtime_install_lock(variant: str):
+    """Serialize full downloads per runtime variant without blocking activation/stops."""
+    with _RUNTIME_INSTALL_LOCKS_GUARD:
+        lock, users = _RUNTIME_INSTALL_LOCKS.get(variant, (threading.Lock(), 0))
+        _RUNTIME_INSTALL_LOCKS[variant] = (lock, users + 1)
+    lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
+        with _RUNTIME_INSTALL_LOCKS_GUARD:
+            current_lock, users = _RUNTIME_INSTALL_LOCKS[variant]
+            if current_lock is lock and users == 1:
+                _RUNTIME_INSTALL_LOCKS.pop(variant, None)
+            elif current_lock is lock:
+                _RUNTIME_INSTALL_LOCKS[variant] = (lock, users - 1)
+
+
 def _install_runtime_worker(jid: str, variant: str):
+    # Keep duplicate requests from downloading the same large archives in parallel.
+    with _runtime_install_lock(variant):
+        _install_runtime_worker_locked(jid, variant)
+
+
+def _install_runtime_worker_locked(jid: str, variant: str):
     meta = RUNTIME_CATALOG[variant]
     try:
         _assert_runtime_root_safe()
