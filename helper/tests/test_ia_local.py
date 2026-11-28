@@ -68,6 +68,28 @@ class RuntimeStopEscalationTests(unittest.TestCase):
         self.assertEqual(proc.wait_calls, 2)
 
 
+class RuntimeStatusSnapshotTests(unittest.TestCase):
+    def test_status_returns_consistent_locked_runtime_and_job_snapshot(self):
+        from starlette.requests import Request
+        request = Request({"type": "http", "method": "GET", "headers": [
+            (b"host", b"localhost:8002")
+        ]})
+        class RunningProcess:
+            def poll(self):
+                return None
+
+        job = {"id": "job-status-snapshot", "status": "downloading", "progress": 42}
+        with mock.patch.multiple(
+            ia_local, PROCESS=RunningProcess(), ACTIVE_MODEL="model-status",
+            ACTIVE_VARIANT="runtime-status", JOBS={"job-status-snapshot": job}
+        ), mock.patch.object(ia_local, "_runtime_binary", return_value=None):
+            result = ia_local.ai_status(request)
+        self.assertTrue(result["runtime_running"])
+        self.assertEqual(result["active_model"], "model-status")
+        self.assertEqual(result["active_variant"], "runtime-status")
+        self.assertEqual(result["jobs"], [job])
+        self.assertIsNot(result["jobs"][0], job)
+
 class RuntimeCatalogTests(unittest.TestCase):
     def test_runtime_root_safe_accepts_normal_directory(self):
         root = Path(TEMP_DATA) / "runtime-root-normal"
