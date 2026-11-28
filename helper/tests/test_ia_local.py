@@ -11,6 +11,25 @@ os.environ["SOCIAL_MUSIC_BEAT_DATA"] = TEMP_DATA
 import ia_local
 
 
+class WorkerLockAcquisitionInterruptionTests(unittest.TestCase):
+    def test_model_download_lock_interruption_marks_job_error(self):
+        jid = ia_local._job("model")
+        with mock.patch.object(ia_local, "_model_operation_lock", side_effect=KeyboardInterrupt("model lock interrupted")):
+            with self.assertRaisesRegex(KeyboardInterrupt, "model lock interrupted"):
+                ia_local._download_model_worker(jid, "qwen3-4b-q4km")
+        self.assertEqual(ia_local.JOBS[jid]["status"], "error")
+        self.assertIn("model lock interrupted", ia_local.JOBS[jid]["message"])
+
+    def test_runtime_install_lock_interruption_marks_job_error(self):
+        jid = ia_local._job("runtime")
+        variant = next(iter(ia_local.RUNTIME_CATALOG))
+        with mock.patch.object(ia_local, "_runtime_install_lock", side_effect=KeyboardInterrupt("runtime lock interrupted")):
+            with self.assertRaisesRegex(KeyboardInterrupt, "runtime lock interrupted"):
+                ia_local._install_runtime_worker(jid, variant)
+        self.assertEqual(ia_local.JOBS[jid]["status"], "error")
+        self.assertIn("runtime lock interrupted", ia_local.JOBS[jid]["message"])
+
+
 class RuntimeStopEscalationTests(unittest.TestCase):
     def test_stop_runtime_waits_after_kill_escalation(self):
         class StubbornProcess:
