@@ -49,7 +49,7 @@ const checks = [
   ["generic operation failures use selected locale rather than raw backend error", /try \{ await fn\(phase\); \} catch \(e\) \{ failed = true; setErr\(tx\("errOperationFailed"\)\); \}/],
   ["AI lyric composition failures use localized generic error", /const generate = async \(\) =>[\s\S]*?\/api\/ai\/generate-lyrics[\s\S]*?catch \(e\) \{\s*\/\/ Provider failures may contain backend-language details; show the selected UI locale\.\s*setError\(tx\("errOperationFailed"\)\);/],
 
-  ["persisted interface language is restricted to supported locales", /const savedLanguage = localStorage\.getItem\("socialMusicBeat\.language"\);\s*return \["pt", "en", "es"\]\.includes\(savedLanguage\) \? savedLanguage : "pt";/],
+  ["GGUF imports larger than 30 GB are blocked before upload", /const importModel = async \(file\) => \{\s*if \(!file\) return;\s*if \(file\.size > 30 \* 1024 \*\* 3\) \{ setError\(tx\("errGgufTooLarge"\)\); setMessage\("?"\); return; \}/],\n  ["persisted interface language is restricted to supported locales", /const savedLanguage = localStorage\.getItem\("socialMusicBeat\.language"\);\s*return \["pt", "en", "es"\]\.includes\(savedLanguage\) \? savedLanguage : "pt";/],
 ];
 
 let failed = false;
