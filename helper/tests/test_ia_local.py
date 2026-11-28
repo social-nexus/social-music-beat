@@ -1549,6 +1549,25 @@ class ModelDownloadPublicationRecoveryTests(unittest.TestCase):
         self.assertEqual((folder / "model.gguf").read_bytes(), b"GGUFold")
         self.assertTrue((folder / ".model.gguf.not-a-token.backup").exists())
 
+    def test_recovery_preserves_dangling_symlink_destinations(self):
+        root = Path(TEMP_DATA) / "model-publish-recovery-dangling-link"
+        folder = root / "test-model"
+        folder.mkdir(parents=True, exist_ok=True)
+        token = "d" * 32
+        target = folder / "model.gguf"
+        backup = folder / f".model.gguf.{token}.backup"
+        backup.write_bytes(b"GGUFold")
+        try:
+            target.symlink_to(folder / "missing-target")
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlink creation is not available on this system.")
+        restored = ia_local._recover_model_download_backups(
+            root, {"test-model": {"filename": "model.gguf"}}
+        )
+        self.assertEqual(restored, 0)
+        self.assertTrue(target.is_symlink())
+        self.assertTrue(backup.exists())
+
     def test_recovery_preserves_backups_when_published_pair_is_complete(self):
         root = Path(TEMP_DATA) / "model-publish-recovery-complete"
         folder = root / "test-model"
