@@ -935,6 +935,38 @@ class ModelDeleteSafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((folder / "model.gguf").read_bytes()[:4], b"GGUF")
         self.assertEqual(list(root.glob(".*.deleting-*")), [])
 
+class OperationLockRegistryCleanupTests(unittest.TestCase):
+    def test_model_lock_registry_cleans_up_when_acquire_raises(self):
+        class BrokenLock:
+            def acquire(self):
+                raise RuntimeError("interrupted acquire")
+            def release(self):
+                raise AssertionError("unacquired lock must not be released")
+
+        model_id = "test-interrupted-model-lock"
+        with ia_local._MODEL_LOCKS_GUARD:
+            ia_local._MODEL_LOCKS[model_id] = (BrokenLock(), 1)
+        with self.assertRaisesRegex(RuntimeError, "interrupted acquire"):
+            with ia_local._model_operation_lock(model_id):
+                self.fail("lock acquisition should fail")
+        self.assertNotIn(model_id, ia_local._MODEL_LOCKS)
+
+    def test_runtime_lock_registry_cleans_up_when_acquire_raises(self):
+        class BrokenLock:
+            def acquire(self):
+                raise RuntimeError("interrupted acquire")
+            def release(self):
+                raise AssertionError("unacquired lock must not be released")
+
+        variant = "test-interrupted-runtime-lock"
+        with ia_local._RUNTIME_INSTALL_LOCKS_GUARD:
+            ia_local._RUNTIME_INSTALL_LOCKS[variant] = (BrokenLock(), 1)
+        with self.assertRaisesRegex(RuntimeError, "interrupted acquire"):
+            with ia_local._runtime_install_lock(variant):
+                self.fail("lock acquisition should fail")
+        self.assertNotIn(variant, ia_local._RUNTIME_INSTALL_LOCKS)
+
+
 class RuntimeInstallConcurrencyTests(unittest.TestCase):
     def test_same_variant_install_workers_are_serialized(self):
         import threading
