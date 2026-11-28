@@ -848,6 +848,26 @@ class MultilingualLyricsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ia_local._lyrics_header("francês")
 
+class ModelDeleteSafetyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_delete_active_model_preserves_files_if_runtime_stop_fails(self):
+        from starlette.requests import Request
+        root = Path(TEMP_DATA) / "delete-active-stop-failure"
+        model_id = "imported-0123456789"
+        folder = root / model_id
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "model.gguf").write_bytes(b"GGUF" + b"0" * 8)
+        request = Request({"type": "http", "method": "DELETE", "headers": [
+            (b"host", b"localhost:8002"), (b"origin", b"http://localhost:8002")
+        ]})
+        with mock.patch.multiple(ia_local, MODELS_DIR=root, ACTIVE_MODEL=model_id), \
+             mock.patch.object(ia_local, "_stop_runtime", side_effect=RuntimeError("shutdown failed")):
+            with self.assertRaises(ia_local.HTTPException) as caught:
+                ia_local.delete_model(model_id, request)
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertTrue(folder.is_dir())
+        self.assertEqual((folder / "model.gguf").read_bytes()[:4], b"GGUF")
+        self.assertEqual(list(root.glob(".*.deleting-*")), [])
+
 class ModelImportAtomicityTests(unittest.IsolatedAsyncioTestCase):
     async def _request(self):
         from starlette.requests import Request
