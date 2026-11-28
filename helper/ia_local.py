@@ -1248,7 +1248,7 @@ def delete_model(model_id: str, request: Request):
         raise HTTPException(400, str(exc)) from exc
     if model_id in MODEL_CATALOG:
         folder = MODELS_DIR / model_id
-    elif re.fullmatch(r"imported-[0-9a-f]{10}", model_id):
+    elif re.fullmatch(r"imported-[0-9a-f]{10}(?:[0-9a-f]{22})?", model_id):
         folder = MODELS_DIR / model_id
     else:
         raise HTTPException(400, "Modelo inválido.")
