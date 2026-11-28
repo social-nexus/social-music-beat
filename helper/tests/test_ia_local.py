@@ -1947,7 +1947,7 @@ class ImportedQuarantineRecoveryLegacyExtensionTests(unittest.TestCase):
         root = Path(TEMP_DATA) / "imported-quarantine-uppercase-extension"
         root.mkdir(parents=True, exist_ok=True)
         model_id = "imported-0123456789"
-        quarantine = root / f".{model_id}.deleting-" + "a" * 32
+        quarantine = root / f".{model_id}.deleting-{"a" * 32}"
         quarantine.mkdir(parents=True, exist_ok=True)
         (quarantine / "LegacyModel.GGUF").write_bytes(b"GGUF" + b"x" * 32)
         restored = ia_local._recover_model_delete_quarantines(root, {})
