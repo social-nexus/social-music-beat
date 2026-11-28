@@ -868,6 +868,20 @@ class ModelDeleteSafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((folder / "model.gguf").read_bytes()[:4], b"GGUF")
         self.assertEqual(list(root.glob(".*.deleting-*")), [])
 
+class DuplicateRuntimeInstallTests(unittest.TestCase):
+    def test_worker_skips_download_when_runtime_already_installed(self):
+        jid = "duplicate-runtime-job"
+        with mock.patch.object(ia_local, "_assert_runtime_root_safe"), \
+             mock.patch.object(ia_local, "_runtime_binary", return_value=Path("already-installed/llama-server.exe")), \
+             mock.patch.object(ia_local, "_download", side_effect=AssertionError("downloads must be skipped")):
+            ia_local.JOBS[jid] = {"status": "queued", "progress": 0, "message": "queued"}
+            ia_local._install_runtime_worker(jid, "win-cpu-x64")
+        self.assertEqual(ia_local.JOBS[jid]["status"], "done")
+        self.assertEqual(ia_local.JOBS[jid]["progress"], 100)
+        self.assertIn("já estava instalado", ia_local.JOBS[jid]["message"].lower())
+        ia_local.JOBS.pop(jid, None)
+
+
 class DuplicateModelDownloadTests(unittest.TestCase):
     def test_queued_worker_skips_network_if_model_is_already_installed(self):
         root = Path(TEMP_DATA) / "duplicate-model-download"
