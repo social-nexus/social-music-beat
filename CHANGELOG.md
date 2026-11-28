@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Runtime installation requests for the same variant are now serialized across the full download/verification/publication cycle, preventing simultaneous duplicate archive downloads without blocking runtime activation or shutdown; concurrency regression test added.
 - Runtime backup recovery now treats dangling destination symlinks as occupied paths, preserving valid backups instead of replacing unexpected links; regression test added.
 - Runtime discovery and staged activation now reject zero-byte llama-server executables, preventing incomplete files from being treated as a healthy installation.
 - Runtime backup recovery now rejects empty executables and verifies the candidate remains inside its backup directory before restoring; regression test added.
