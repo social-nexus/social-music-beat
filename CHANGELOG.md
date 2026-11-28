@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Model recovery now rolls back the matching GGUF and metadata backups together whenever either half of a previously published pair is missing, preventing mixed model generations; regression coverage added.
 - Model backup recovery now treats dangling symlink destinations as occupied and preserves both the link and recovery backup instead of replacing an unexpected filesystem entry; regression coverage added.
 - Startup now recovers interrupted GGUF/model-metadata publication pairs from transaction backups when a final file is missing, rolling back a partially published new model when needed; complete published pairs and their backups are left untouched. Regression tests cover interrupted and completed transactions.
 - Startup cleanup now also removes aged partial model downloads inside direct catalog model folders, while skipping unrelated directories, symlinks, recent files, and backups; regression tests cover the real storage layout.
