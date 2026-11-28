@@ -502,6 +502,29 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertFalse(any(root.glob(".runtime.backup-*")))
 
 
+    def test_runtime_backup_recovery_preserves_backup_when_final_is_dangling_symlink(self):
+        root = Path(TEMP_DATA) / "runtime-backup-dangling-final"
+        root.mkdir(parents=True, exist_ok=True)
+        final = root / "variant"
+        backup = root / ".variant.backup-valid"
+        backup.mkdir()
+        (backup / "server").write_bytes(b"valid-runtime")
+        target = root / "missing-target"
+        try:
+            final.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"Symlink creation unavailable: {exc}")
+
+        restored = ia_local._recover_runtime_backups(
+            root, {"variant": {"binary": "server"}}
+        )
+
+        self.assertEqual(restored, 0)
+        self.assertTrue(final.is_symlink())
+        self.assertTrue(backup.exists())
+        self.assertEqual((backup / "server").read_bytes(), b"valid-runtime")
+
+
     def test_runtime_backup_recovery_ignores_unreadable_stat_candidates(self):
         root = Path(TEMP_DATA) / "runtime-backup-stat-error"
         root.mkdir(parents=True, exist_ok=True)
