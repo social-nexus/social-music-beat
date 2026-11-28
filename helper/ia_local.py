@@ -800,7 +800,7 @@ def _recover_model_download_backups(root: Path, catalog: dict) -> int:
             continue
         target = folder / filename
         metadata = folder / "model.json"
-        pattern = re.compile(r"^\\." + re.escape(filename) + r"\\.(?P<token>[0-9a-f]{32})\\.backup$")
+        pattern = re.compile(r"^\." + re.escape(filename) + r"\.(?P<token>[0-9a-f]{32})\.backup$")
         try:
             target_backups = {}
             for candidate in folder.iterdir():
@@ -809,7 +809,7 @@ def _recover_model_download_backups(root: Path, catalog: dict) -> int:
                     target_backups[match.group("token")] = candidate
             metadata_backups = {}
             for candidate in folder.glob(".model.json.*.backup"):
-                match = re.fullmatch(r"\\.model\\.json\\.(?P<token>[0-9a-f]{32})\\.backup", candidate.name)
+                match = re.fullmatch(r"\.model\.json\.(?P<token>[0-9a-f]{32})\.backup", candidate.name)
                 if match and not candidate.is_symlink() and candidate.is_file():
                     metadata_backups[match.group("token")] = candidate
             tokens = set(target_backups) | set(metadata_backups)
