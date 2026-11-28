@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Model backup recovery now treats dangling symlink destinations as occupied and preserves both the link and recovery backup instead of replacing an unexpected filesystem entry; regression coverage added.
 - Startup now recovers interrupted GGUF/model-metadata publication pairs from transaction backups when a final file is missing, rolling back a partially published new model when needed; complete published pairs and their backups are left untouched. Regression tests cover interrupted and completed transactions.
 - Startup cleanup now also removes aged partial model downloads inside direct catalog model folders, while skipping unrelated directories, symlinks, recent files, and backups; regression tests cover the real storage layout.
 - Model-download and runtime-install workers now mark their queued jobs as failed if lock acquisition itself is interrupted, rather than leaving operations stuck in the queue; regression tests cover both paths.
