@@ -1940,3 +1940,9 @@ class RuntimeArchiveHardeningTests(unittest.TestCase):
         root.mkdir(parents=True, exist_ok=True)
         with self.assertRaisesRegex(ValueError, "Formato"):
             ia_local._extract_archive(root / "unknown", root / "out", "rar")
+
+
+class ImportedFilenameNormalizationTests(unittest.TestCase):
+    def test_imported_gguf_extension_is_normalized_to_lowercase(self):
+        self.assertEqual(ia_local._safe_import_filename("MyModel.GGUF"), "MyModel.gguf")
+        self.assertEqual(ia_local._safe_import_filename("nested\\\\folder\\\\MODEL.GgUf"), "MODEL.gguf")
