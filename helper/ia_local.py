@@ -161,7 +161,7 @@ def _recover_model_delete_quarantines(root: Path, catalog: dict) -> int:
         if not match or quarantine.is_symlink() or not quarantine.is_dir():
             continue
         model_id = match.group("model")
-        if model_id not in catalog and not re.fullmatch(r"imported-[0-9a-f]{10}", model_id):
+        if model_id not in catalog and not re.fullmatch(r"imported-[0-9a-f]{10}(?:[0-9a-f]{22})?", model_id):
             continue
         final = root / model_id
         if final.exists() or final.is_symlink():
@@ -1161,7 +1161,7 @@ async def import_model(request: Request, file: UploadFile = File(...)):
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     filename = _safe_import_filename(str(file.filename or ""))
-    model_id = "imported-" + uuid.uuid4().hex[:10]
+    model_id = "imported-" + uuid.uuid4().hex
     folder = MODELS_DIR / model_id
     staged_folder = MODELS_DIR / f".{model_id}.staging"
     target = staged_folder / filename
