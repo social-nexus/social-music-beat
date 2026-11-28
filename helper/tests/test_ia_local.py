@@ -1703,15 +1703,19 @@ class InterruptedInstallRecoveryTests(unittest.TestCase):
         root.mkdir(parents=True, exist_ok=True)
         stale = root / ".imported-abcdef1234.staging"
         recent = root / ".imported-ffff000000.staging"
+        malformed = root / ".imported-not-a-generated-id.staging"
         published = root / "imported-abcdef1234"
         stale.mkdir()
         recent.mkdir()
+        malformed.mkdir()
         published.mkdir()
         old = time.time() - 72 * 60 * 60
-        os.utime(stale, (old, old))
+        for candidate in (stale, malformed):
+            os.utime(candidate, (old, old))
         self.assertEqual(ia_local._cleanup_stale_model_import_staging(root), 1)
         self.assertFalse(stale.exists())
         self.assertTrue(recent.exists())
+        self.assertTrue(malformed.exists())
         self.assertTrue(published.exists())
 
 
