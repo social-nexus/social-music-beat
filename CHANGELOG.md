@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Runtime backup recovery now rejects empty executables and verifies the candidate remains inside its backup directory before restoring; regression test added.
 - Runtime install workers now recheck the installed binary before network downloads, skipping redundant queued installs; regression test added.
 - GGUF imports now clean up staged files even when the upload request is cancelled mid-stream; regression coverage verifies cleanup and upload closure.
 - Model download workers now recheck the installed file under the model lock and skip redundant queued downloads; regression coverage added.
