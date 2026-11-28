@@ -1003,7 +1003,8 @@ async def import_model(request: Request, file: UploadFile = File(...)):
             raise ValueError("Não foi possível validar a pasta temporária de importação.") from exc
         # A pasta só fica visível ao gerenciador depois de arquivo e metadados validados.
         os.replace(staged_folder, folder)
-    except Exception:
+    except BaseException:
+        # Also clean staging if the request is cancelled while streaming.
         shutil.rmtree(staged_folder, ignore_errors=True)
         raise
     finally:
