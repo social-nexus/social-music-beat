@@ -523,7 +523,10 @@ def _cleanup_stale_model_import_staging(root: Path, *, older_than_seconds: int =
     removed = 0
     if root.is_symlink() or not root.is_dir():
         return 0
+    staging_name = re.compile(r"^\\.imported-[0-9a-f]{10}\\.staging$")
     for folder in root.glob(".imported-*.staging"):
+        if not staging_name.fullmatch(folder.name):
+            continue
         try:
             if not folder.is_symlink() and folder.is_dir() and folder.stat().st_mtime < cutoff:
                 shutil.rmtree(folder)
