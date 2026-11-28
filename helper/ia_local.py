@@ -785,6 +785,68 @@ def _publish_model_files(staged: Path, target: Path, metadata_staged: Path, meta
             except OSError:
                 pass
 
+
+def _recover_model_download_backups(root: Path, catalog: dict) -> int:
+    """Restore interrupted model publications when a transaction left a missing file."""
+    restored = 0
+    if root.is_symlink() or not root.is_dir():
+        return 0
+    for model_id, meta in catalog.items():
+        folder = root / model_id
+        if folder.is_symlink() or not folder.is_dir():
+            continue
+        filename = meta.get("filename")
+        if not isinstance(filename, str) or Path(filename).name != filename:
+            continue
+        target = folder / filename
+        metadata = folder / "model.json"
+        pattern = re.compile(r"^\\." + re.escape(filename) + r"\\.(?P<token>[0-9a-f]{32})\\.backup$")
+        try:
+            target_backups = {}
+            for candidate in folder.iterdir():
+                match = pattern.fullmatch(candidate.name)
+                if match and not candidate.is_symlink() and candidate.is_file():
+                    target_backups[match.group("token")] = candidate
+            metadata_backups = {}
+            for candidate in folder.glob(".model.json.*.backup"):
+                match = re.fullmatch(r"\\.model\\.json\\.(?P<token>[0-9a-f]{32})\\.backup", candidate.name)
+                if match and not candidate.is_symlink() and candidate.is_file():
+                    metadata_backups[match.group("token")] = candidate
+            tokens = set(target_backups) | set(metadata_backups)
+            for token in sorted(tokens, key=lambda value: max(
+                (p.stat().st_mtime for p in (target_backups.get(value), metadata_backups.get(value)) if p is not None),
+                default=0.0
+            ), reverse=True):
+                target_backup = target_backups.get(token)
+                metadata_backup = metadata_backups.get(token)
+                # Publication writes the model first and metadata second. If the
+                # metadata is missing but both old backups exist, roll back the
+                # new model too so the pair remains from the same transaction.
+                if not metadata.exists() and metadata_backup is not None:
+                    if target_backup is not None:
+                        os.replace(target_backup, target)
+                        restored += 1
+                        target_backups.pop(token, None)
+                    os.replace(metadata_backup, metadata)
+                    restored += 1
+                    metadata_backups.pop(token, None)
+                else:
+                    if not target.exists() and target_backup is not None:
+                        os.replace(target_backup, target)
+                        restored += 1
+                    if not metadata.exists() and metadata_backup is not None:
+                        os.replace(metadata_backup, metadata)
+                        restored += 1
+        except OSError:
+            # Keep any remaining backup for a later startup/manual recovery.
+            continue
+    return restored
+
+
+# Recover interrupted model-file/metadata publication transactions at startup.
+_recover_model_download_backups(MODELS_DIR, MODEL_CATALOG)
+
+
 def _download_model_worker(jid: str, model_id: str):
     try:
         with _model_operation_lock(model_id):
