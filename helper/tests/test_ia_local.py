@@ -942,6 +942,27 @@ class ModelImportAtomicityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(root.glob("imported-*")), [])
         self.assertEqual(list(root.glob(".*.staging")), [])
 
+    async def test_cancelled_import_cleans_staging_and_closes_upload(self):
+        import asyncio
+
+        class CancelledUpload:
+            filename = "cancelled.gguf"
+            closed = False
+            async def read(self, size):
+                raise asyncio.CancelledError()
+            async def close(self):
+                self.closed = True
+
+        root = Path(TEMP_DATA) / "model-import-cancelled"
+        root.mkdir(parents=True, exist_ok=True)
+        upload = CancelledUpload()
+        with mock.patch.object(ia_local, "MODELS_DIR", root):
+            with self.assertRaises(asyncio.CancelledError):
+                await ia_local.import_model(await self._request(), upload)
+        self.assertTrue(upload.closed)
+        self.assertEqual(list(root.glob("imported-*")), [])
+        self.assertEqual(list(root.glob(".*.staging")), [])
+
     async def test_import_swap_failure_cleans_staging_without_publishing_model(self):
         root = Path(TEMP_DATA) / "model-import-swap-failure"
         root.mkdir(parents=True, exist_ok=True)
