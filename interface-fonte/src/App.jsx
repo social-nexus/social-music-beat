@@ -724,11 +724,26 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
   useEffect(() => { refresh().catch((e) => setError(e.message)); }, [refresh]);
 
   const waitJob = async (id, doneMessage) => {
+    const startedAt = Date.now();
+    const maxWaitMs = 3 * 60 * 60 * 1000; // downloads/installation can be slow on low-bandwidth systems
+    let consecutivePollErrors = 0;
     for (;;) {
-      const j = await http("/api/ai/jobs/" + id);
+      if (Date.now() - startedAt >= maxWaitMs) throw new Error(tx("errOperationFailed"));
+      let j;
+      try {
+        j = await http("/api/ai/jobs/" + encodeURIComponent(id));
+        consecutivePollErrors = 0;
+      } catch (e) {
+        // A temporary network hiccup should not immediately make an ongoing background job appear failed.
+        consecutivePollErrors += 1;
+        if (consecutivePollErrors >= 5) throw new Error(tx("errOperationFailed"));
+        await sleep(Math.min(1200 * consecutivePollErrors, 6000));
+        continue;
+      }
       setMessage(j.message || tx("working"));
       if (j.status === "done") { setMessage(doneMessage); return; }
       if (j.status === "error") throw new Error(j.message || tx("errOperationFailed"));
+      if (!["queued", "downloading", "verifying"].includes(j.status)) throw new Error(tx("errOperationFailed"));
       await sleep(1200);
     }
   };
