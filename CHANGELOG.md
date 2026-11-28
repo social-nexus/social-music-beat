@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Prevent oversized GGUF imports in the UI before uploading, with a localized 30 GB limit warning.
 - Localized runtime/model download success messages for the selected PT-BR, English, or Spanish interface language.
 - Localized runtime/model download success messages for the selected PT-BR, English, or Spanish interface language.
 - Added safe local model deletion from the AI composer, with confirmation, localized feedback, and selection reset after imported-model removal.
