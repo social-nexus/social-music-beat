@@ -4,7 +4,7 @@ const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 const checks = [
   ["local model deletion is confirmed and localized before request", /window\.confirm\(tx\("deleteModelConfirm"\)\)[\s\S]*?http\("\/api\/ai\/models\/" \+ encodeURIComponent\(model\), \{ method: "DELETE" \}\)/],
   ["local model deletion button is disabled while busy and requires an installed model", /disabled=\{busy \|\| !installedSelected\} onClick=\{deleteModel\}/],
-  ["imported model deletion resets selection to a catalog fallback", /if \(!catalog\.models\.some\(\(item\) => item\.id === model\)\) setModel\(catalog\.models\[0\]\?\.id \|\| ""\)/],
+  ["catalog refresh preserves a valid installed or imported model selection and recovers from stale IDs", /const availableModelIds = new Set\(\[\.\.\.c\.models, \.\.\.c\.installed_models\]\.map\(\(item\) => item\.id\)\);\s*setModel\(\(current\) => current && availableModelIds\.has\(current\) \? current : \(c\.models\[0\]\?\.id \|\| c\.installed_models\[0\]\?\.id \|\| ""\)\)/],
   ["local AI job polling has a finite 3-hour safety timeout", /const maxWaitMs = 3 \* 60 \* 60 \* 1000/],
   ["local AI job polling tolerates up to four consecutive transient errors", /consecutivePollErrors >= 5/],
   ["local AI polling encodes the job identifier in its URL", /encodeURIComponent\(id\)/],
