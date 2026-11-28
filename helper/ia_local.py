@@ -810,9 +810,6 @@ def _stop_runtime_locked():
     global PROCESS, ACTIVE_MODEL, ACTIVE_VARIANT
     with LOCK:
         proc = PROCESS
-        PROCESS = None
-        ACTIVE_MODEL = None
-        ACTIVE_VARIANT = None
     if proc and proc.poll() is None:
         proc.terminate()
         try:
@@ -822,6 +819,13 @@ def _stop_runtime_locked():
             # Confirm termination after escalation so a stubborn child is not left
             # running in the background with its model still occupying memory.
             proc.wait(timeout=8)
+    # Keep runtime metadata visible until shutdown is confirmed. If termination
+    # raises or times out, status must not falsely report the runtime as stopped.
+    with LOCK:
+        if PROCESS is proc:
+            PROCESS = None
+            ACTIVE_MODEL = None
+            ACTIVE_VARIANT = None
     return True
 
 def _start_runtime(model_id: str, variant: str, gpu_layers: int = 0):
