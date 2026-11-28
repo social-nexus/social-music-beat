@@ -748,6 +748,12 @@ def _hf_file_digest(repo: str, filename: str) -> tuple[str, int]:
 
 def _publish_model_files(staged: Path, target: Path, metadata_staged: Path, metadata: Path):
     """Publish the GGUF and its metadata together, restoring the old pair on failure."""
+    # Never treat symlinks (including dangling links) as ordinary files in a
+    # publication transaction. Staged inputs must also be real files.
+    if any(path.is_symlink() for path in (staged, metadata_staged, target, metadata)):
+        raise ValueError("A publicação de modelos não aceita destinos ou arquivos temporários simbólicos.")
+    if not staged.is_file() or not metadata_staged.is_file():
+        raise ValueError("Os arquivos temporários de publicação são inválidos.")
     token = uuid.uuid4().hex
     target_backup = target.with_name(f".{target.name}.{token}.backup")
     metadata_backup = metadata.with_name(f".{metadata.name}.{token}.backup")
