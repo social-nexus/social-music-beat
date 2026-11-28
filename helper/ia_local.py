@@ -744,7 +744,8 @@ def _publish_model_files(staged: Path, target: Path, metadata_staged: Path, meta
         target_published = True
         os.replace(metadata_staged, metadata)
         metadata_published = True
-    except Exception:
+    except BaseException:
+        # Roll back even when the publishing worker is cancelled or interrupted.
         # Remove only files published by this transaction; preserve originals.
         if target_published:
             target.unlink(missing_ok=True)
