@@ -1508,6 +1508,52 @@ class ModelDeleteRecoveryTests(unittest.TestCase):
         self.assertTrue(q.exists())
 
 
+class ModelDownloadPublicationRecoveryTests(unittest.TestCase):
+    def test_recovery_restores_previous_model_pair_after_interrupted_publish(self):
+        root = Path(TEMP_DATA) / "model-publish-recovery"
+        folder = root / "test-model"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / "model.gguf"
+        metadata = folder / "model.json"
+        token = "a" * 32
+        target_backup = folder / f".model.gguf.{token}.backup"
+        metadata_backup = folder / f".model.json.{token}.backup"
+        # Simulate a crash after the new GGUF was published but before metadata.
+        target.write_bytes(b"GGUFnew")
+        target_backup.write_bytes(b"GGUFold")
+        metadata_backup.write_text('{"version":"old"}', encoding="utf-8")
+        restored = ia_local._recover_model_download_backups(
+            root, {"test-model": {"filename": "model.gguf"}}
+        )
+        self.assertEqual(restored, 2)
+        self.assertEqual(target.read_bytes(), b"GGUFold")
+        self.assertEqual(json.loads(metadata.read_text(encoding="utf-8")), {"version": "old"})
+        self.assertFalse(target_backup.exists())
+        self.assertFalse(metadata_backup.exists())
+
+    def test_recovery_preserves_backups_when_published_pair_is_complete(self):
+        root = Path(TEMP_DATA) / "model-publish-recovery-complete"
+        folder = root / "test-model"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / "model.gguf"
+        metadata = folder / "model.json"
+        token = "b" * 32
+        target.write_bytes(b"GGUFnew")
+        metadata.write_text('{"version":"new"}', encoding="utf-8")
+        target_backup = folder / f".model.gguf.{token}.backup"
+        metadata_backup = folder / f".model.json.{token}.backup"
+        target_backup.write_bytes(b"GGUFold")
+        metadata_backup.write_text('{"version":"old"}', encoding="utf-8")
+        restored = ia_local._recover_model_download_backups(
+            root, {"test-model": {"filename": "model.gguf"}}
+        )
+        self.assertEqual(restored, 0)
+        self.assertEqual(target.read_bytes(), b"GGUFnew")
+        self.assertEqual(json.loads(metadata.read_text(encoding="utf-8")), {"version": "new"})
+        self.assertTrue(target_backup.exists())
+        self.assertTrue(metadata_backup.exists())
+
+
 class ModelOperationLockTests(unittest.TestCase):
     def test_same_model_operations_are_serialized_and_registry_is_cleaned(self):
         import threading
