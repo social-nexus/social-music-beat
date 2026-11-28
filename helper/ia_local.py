@@ -823,14 +823,15 @@ def _recover_model_download_backups(root: Path, catalog: dict) -> int:
             ), reverse=True):
                 target_backup = target_backups.get(token)
                 metadata_backup = metadata_backups.get(token)
-                # Publication writes the model first and metadata second. If the
-                # metadata is missing but both old backups exist, roll back the
-                # new model too so the pair remains from the same transaction.
-                if not metadata.exists() and metadata_backup is not None:
-                    if target_backup is not None:
-                        os.replace(target_backup, target)
-                        restored += 1
-                        target_backups.pop(token, None)
+                # Both backups belong to one publication transaction. If
+                # either final file is missing, restore the old pair together;
+                # replacing an already-published half avoids mixed versions.
+                if target_backup is not None and metadata_backup is not None and (
+                    not target.exists() or not metadata.exists()
+                ):
+                    os.replace(target_backup, target)
+                    restored += 1
+                    target_backups.pop(token, None)
                     os.replace(metadata_backup, metadata)
                     restored += 1
                     metadata_backups.pop(token, None)
@@ -838,9 +839,11 @@ def _recover_model_download_backups(root: Path, catalog: dict) -> int:
                     if not target.exists() and target_backup is not None:
                         os.replace(target_backup, target)
                         restored += 1
+                        target_backups.pop(token, None)
                     if not metadata.exists() and metadata_backup is not None:
                         os.replace(metadata_backup, metadata)
                         restored += 1
+                        metadata_backups.pop(token, None)
         except OSError:
             # Keep any remaining backup for a later startup/manual recovery.
             continue
