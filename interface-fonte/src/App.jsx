@@ -939,6 +939,7 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
 
   const importModel = async (file) => {
     if (!file) return;
+    if (file.size > 30 * 1024 ** 3) { setError(tx("errGgufTooLarge")); setMessage(""); return; }
     setBusy(true); setError(""); setMessage(tx("msgImportGguf"));
     try {
       const fd = new FormData(); fd.append("file", file);
