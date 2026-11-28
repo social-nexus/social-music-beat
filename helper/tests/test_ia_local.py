@@ -407,6 +407,30 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertEqual(dest.read_bytes(), b"DATA")
         dest.unlink(missing_ok=True)
 
+    def test_download_cleans_partial_file_when_interrupted(self):
+        class InterruptedResponse:
+            headers = {}
+            def __init__(self):
+                self.read_calls = 0
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, size=-1):
+                self.read_calls += 1
+                if self.read_calls == 1:
+                    return b"DA"
+                raise KeyboardInterrupt("download cancelled")
+
+        dest = Path(TEMP_DATA) / "download-interrupted.bin"
+        partial = dest.with_suffix(dest.suffix + ".part")
+        dest.unlink(missing_ok=True)
+        partial.unlink(missing_ok=True)
+        with mock.patch.object(ia_local, "urlopen", return_value=InterruptedResponse()), \
+             mock.patch.object(ia_local, "_update_job"):
+            with self.assertRaisesRegex(KeyboardInterrupt, "download cancelled"):
+                ia_local._download("https://example.test/file", dest, 4, "job-interrupted")
+        self.assertFalse(dest.exists())
+        self.assertFalse(partial.exists())
+
     def test_background_worker_start_failure_marks_job_as_error(self):
         for kind, target, args in (
             ("runtime", ia_local._install_runtime_worker, ("windows-x64",)),
