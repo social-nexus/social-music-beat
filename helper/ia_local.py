@@ -1235,9 +1235,13 @@ def stop_runtime(request: Request):
 @router.get("/jobs/{jid}")
 def ai_job(jid: str, request: Request):
     _guard_local_request(request)
-    if jid not in JOBS:
-        raise HTTPException(404, "Tarefa não encontrada.")
-    return JOBS[jid]
+    # Job workers update this dictionary in place. Return a detached snapshot
+    # under LOCK so polling never observes partial state or mutates shared state.
+    with LOCK:
+        job = JOBS.get(jid)
+        if job is None:
+            raise HTTPException(404, "Tarefa não encontrada.")
+        return dict(job)
 
 @router.delete("/models/{model_id}")
 def delete_model(model_id: str, request: Request):
