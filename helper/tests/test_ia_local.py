@@ -1531,6 +1531,24 @@ class ModelDownloadPublicationRecoveryTests(unittest.TestCase):
         self.assertFalse(target_backup.exists())
         self.assertFalse(metadata_backup.exists())
 
+    def test_recovery_restores_missing_model_file_from_matching_backup(self):
+        root = Path(TEMP_DATA) / "model-publish-recovery-missing"
+        folder = root / "test-model"
+        folder.mkdir(parents=True, exist_ok=True)
+        metadata = folder / "model.json"
+        metadata.write_text('{"version":"old"}', encoding="utf-8")
+        token = "c" * 32
+        backup = folder / f".model.gguf.{token}.backup"
+        backup.write_bytes(b"GGUFold")
+        # Similar-looking files without a transaction token must not be used.
+        (folder / ".model.gguf.not-a-token.backup").write_bytes(b"invalid")
+        restored = ia_local._recover_model_download_backups(
+            root, {"test-model": {"filename": "model.gguf"}}
+        )
+        self.assertEqual(restored, 1)
+        self.assertEqual((folder / "model.gguf").read_bytes(), b"GGUFold")
+        self.assertTrue((folder / ".model.gguf.not-a-token.backup").exists())
+
     def test_recovery_preserves_backups_when_published_pair_is_complete(self):
         root = Path(TEMP_DATA) / "model-publish-recovery-complete"
         folder = root / "test-model"
