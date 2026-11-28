@@ -856,6 +856,45 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertFalse(staged.exists())
         self.assertTrue(metadata_staged.exists())
 
+    def test_model_publish_rejects_dangling_symlink_destination(self):
+        root = Path(TEMP_DATA) / "model-publish-dangling-destination"
+        root.mkdir(parents=True, exist_ok=True)
+        staged = root / "staged.gguf"
+        metadata_staged = root / "staged.json"
+        target = root / "model.gguf"
+        metadata = root / "model.json"
+        staged.write_bytes(b"new-model")
+        metadata_staged.write_text("new-meta", encoding="utf-8")
+        try:
+            target.symlink_to(root / "missing-file")
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"Symlink creation unavailable: {exc}")
+        with self.assertRaisesRegex(ValueError, "simbólicos"):
+            ia_local._publish_model_files(staged, target, metadata_staged, metadata)
+        self.assertTrue(target.is_symlink())
+        self.assertTrue(staged.exists())
+        self.assertFalse(metadata.exists())
+
+    def test_model_publish_rejects_symlink_staging_file(self):
+        root = Path(TEMP_DATA) / "model-publish-symlink-staging"
+        root.mkdir(parents=True, exist_ok=True)
+        real_model = root / "real-model.gguf"
+        staged = root / "staged.gguf"
+        metadata_staged = root / "staged.json"
+        target = root / "published.gguf"
+        metadata = root / "model.json"
+        real_model.write_bytes(b"new-model")
+        metadata_staged.write_text("new-meta", encoding="utf-8")
+        try:
+            staged.symlink_to(real_model)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"Symlink creation unavailable: {exc}")
+        with self.assertRaisesRegex(ValueError, "simbólicos"):
+            ia_local._publish_model_files(staged, target, metadata_staged, metadata)
+        self.assertFalse(target.exists())
+        self.assertFalse(metadata.exists())
+        self.assertTrue(real_model.exists())
+
     def test_model_publish_interruption_restores_previous_pair(self):
         root = Path(TEMP_DATA) / "model-publish-interrupted"
         folder = root / "qwen3-4b-q4km"
