@@ -938,13 +938,18 @@ def _start_runtime_locked(model_id: str, variant: str, gpu_layers: int = 0):
 @router.get("/status")
 def ai_status(request: Request):
     _guard_local_request(request)
-    proc = PROCESS
-    running = bool(proc and proc.poll() is None)
+    # Read process metadata and job snapshots under the same lock used by
+    # lifecycle updates, so clients never receive a mixed runtime state.
+    with LOCK:
+        proc = PROCESS
+        running = bool(proc and proc.poll() is None)
+        active_model = ACTIVE_MODEL
+        active_variant = ACTIVE_VARIANT
+        jobs = [dict(job) for job in list(JOBS.values())[-8:]]
     return {"runtime_installed": any(_runtime_binary(k) for k in RUNTIME_CATALOG),
-            "runtime_running": running, "active_model": ACTIVE_MODEL,
-            "active_variant": ACTIVE_VARIANT, "port": PORT,
-            "data_directory": str(ROOT),
-            "jobs": list(JOBS.values())[-8:]}
+            "runtime_running": running, "active_model": active_model,
+            "active_variant": active_variant, "port": PORT,
+            "data_directory": str(ROOT), "jobs": jobs}
 
 @router.get("/catalog")
 def ai_catalog(request: Request):
