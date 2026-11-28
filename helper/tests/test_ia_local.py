@@ -431,6 +431,36 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertFalse(dest.exists())
         self.assertFalse(partial.exists())
 
+    def test_model_download_interruption_marks_job_error_and_cleans_staging(self):
+        model_id = "qwen3-4b-q4km"
+        root = Path(TEMP_DATA) / "model-download-interrupted"
+        jid = ia_local._job("model")
+        def interrupt(url, dest, size, job_id):
+            dest.write_bytes(b"partial")
+            raise KeyboardInterrupt("worker interrupted")
+        with mock.patch.object(ia_local, "MODELS_DIR", root), \
+             mock.patch.object(ia_local, "_hf_file_digest", return_value=("a" * 64, 100)), \
+             mock.patch.object(ia_local, "_download", side_effect=interrupt):
+            with self.assertRaisesRegex(KeyboardInterrupt, "worker interrupted"):
+                ia_local._download_model_worker(jid, model_id)
+        self.assertEqual(ia_local.JOBS[jid]["status"], "error")
+        self.assertIn("worker interrupted", ia_local.JOBS[jid]["message"])
+        self.assertEqual(list((root / model_id).glob(".*.download*")), [])
+        self.assertEqual(list((root / model_id).glob(".model.*.json.tmp")), [])
+
+    def test_runtime_install_interruption_marks_job_error(self):
+        variant = next(iter(ia_local.RUNTIME_CATALOG))
+        jid = ia_local._job("runtime")
+        def interrupt(url, dest, size, job_id):
+            raise KeyboardInterrupt("runtime worker interrupted")
+        with mock.patch.object(ia_local, "_assert_runtime_root_safe"), \
+             mock.patch.object(ia_local, "_runtime_binary", return_value=None), \
+             mock.patch.object(ia_local, "_download", side_effect=interrupt):
+            with self.assertRaisesRegex(KeyboardInterrupt, "runtime worker interrupted"):
+                ia_local._install_runtime_worker(jid, variant)
+        self.assertEqual(ia_local.JOBS[jid]["status"], "error")
+        self.assertIn("runtime worker interrupted", ia_local.JOBS[jid]["message"])
+
     def test_background_worker_start_failure_marks_job_as_error(self):
         for kind, target, args in (
             ("runtime", ia_local._install_runtime_worker, ("windows-x64",)),
