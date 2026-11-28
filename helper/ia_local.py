@@ -353,7 +353,8 @@ def _download(url: str, dest: Path, expected_size: int | None, jid: str):
         if total != expected_size:
             raise ValueError(f"Tamanho inesperado: {total} bytes (esperado {expected_size}).")
         tmp.replace(dest)
-    except Exception:
+    except BaseException:
+        # A cancelled/interrupted worker must not leave a partial artifact behind.
         tmp.unlink(missing_ok=True)
         raise
 
