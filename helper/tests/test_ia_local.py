@@ -552,6 +552,9 @@ class RuntimeCatalogTests(unittest.TestCase):
         external.mkdir(parents=True, exist_ok=True)
         binary_name = ia_local.RUNTIME_CATALOG[variant]["binary"]
         internal = install / binary_name
+        internal.write_bytes(b"")
+        with mock.patch.object(ia_local, "RUNTIME_DIR", root):
+            self.assertIsNone(ia_local._runtime_binary(variant))
         internal.write_text("runtime", encoding="utf-8")
         with mock.patch.object(ia_local, "RUNTIME_DIR", root):
             self.assertEqual(ia_local._runtime_binary(variant), internal)
