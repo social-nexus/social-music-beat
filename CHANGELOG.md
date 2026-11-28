@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Imported GGUF filenames now truncate only the basename, preserving the `.gguf` extension and a bounded cross-platform filename length; regression test added.
 - Interrupted deletion recovery now recognizes legacy imported GGUF files with uppercase or mixed-case extensions on case-sensitive filesystems; regression test added.
 - GGUF import filename validation regression coverage now includes invalid extensions, empty names, Windows reserved device names, and path-like input sanitization.
 - Imported GGUF filenames now normalize the extension to lowercase so uppercase `.GGUF` imports remain discoverable on case-sensitive systems; regression test added.
