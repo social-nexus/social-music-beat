@@ -814,7 +814,9 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
       await refresh();
       setMessage(tx("msgModelReady"));
     } catch (e) {
-      // Runtime/model operations return backend-localized details; keep the UI locale consistent.
+      // Refresh after a failed activation: the previous runtime may have been
+      // stopped or may still be running if shutdown failed. Keep UI status aligned.
+      try { await refresh(); } catch { /* preserve the activation error */ }
       setError(tx("errOperationFailed"));
     }
     finally { setBusy(false); }
