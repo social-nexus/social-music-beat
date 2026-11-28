@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Local AI model activation failures now refresh runtime status before displaying the localized error, keeping UI state synchronized after failed starts/stops.
 - Runtime state is retained when process shutdown fails, so status does not falsely report a stubborn llama-server as stopped; regression test added.
 - Runtime shutdown now waits for process exit after force-kill escalation, reducing the chance of a lingering llama-server; added regression coverage.
 - Fix stale local AI model selection after catalog refresh; preserve imported selections and recover to a valid fallback after deletion, with regression coverage.
