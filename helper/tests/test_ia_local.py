@@ -875,6 +875,24 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertTrue(staged.exists())
         self.assertFalse(metadata.exists())
 
+    def test_model_publish_rejects_directory_destination(self):
+        root = Path(TEMP_DATA) / "model-publish-directory-destination"
+        root.mkdir(parents=True, exist_ok=True)
+        staged = root / "staged.gguf"
+        metadata_staged = root / "staged.json"
+        target = root / "model.gguf"
+        metadata = root / "model.json"
+        staged.write_bytes(b"new-model")
+        metadata_staged.write_text("new-meta", encoding="utf-8")
+        target.mkdir()
+        (target / "keep.txt").write_text("do not move", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "arquivos regulares"):
+            ia_local._publish_model_files(staged, target, metadata_staged, metadata)
+        self.assertTrue(target.is_dir())
+        self.assertEqual((target / "keep.txt").read_text(encoding="utf-8"), "do not move")
+        self.assertFalse(metadata.exists())
+        self.assertTrue(staged.exists())
+
     def test_model_publish_rejects_symlink_staging_file(self):
         root = Path(TEMP_DATA) / "model-publish-symlink-staging"
         root.mkdir(parents=True, exist_ok=True)
