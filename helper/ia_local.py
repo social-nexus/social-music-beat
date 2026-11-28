@@ -641,8 +641,14 @@ def _runtime_install_lock(variant: str):
 
 def _install_runtime_worker(jid: str, variant: str):
     # Keep duplicate requests from downloading the same large archives in parallel.
-    with _runtime_install_lock(variant):
-        _install_runtime_worker_locked(jid, variant)
+    try:
+        with _runtime_install_lock(variant):
+            _install_runtime_worker_locked(jid, variant)
+    except BaseException as exc:
+        # Lock acquisition can be interrupted before the locked worker can update its job.
+        _update_job(jid, status="error", message=str(exc)[:350])
+        if not isinstance(exc, Exception):
+            raise
 
 
 def _install_runtime_worker_locked(jid: str, variant: str):
@@ -768,8 +774,14 @@ def _publish_model_files(staged: Path, target: Path, metadata_staged: Path, meta
                 pass
 
 def _download_model_worker(jid: str, model_id: str):
-    with _model_operation_lock(model_id):
-        _download_model_worker_locked(jid, model_id)
+    try:
+        with _model_operation_lock(model_id):
+            _download_model_worker_locked(jid, model_id)
+    except BaseException as exc:
+        # Lock acquisition can be interrupted before the locked worker can update its job.
+        _update_job(jid, status="error", message=str(exc)[:350])
+        if not isinstance(exc, Exception):
+            raise
 
 
 def _download_model_worker_locked(jid: str, model_id: str):
