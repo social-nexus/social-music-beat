@@ -30,6 +30,25 @@ class WorkerLockAcquisitionInterruptionTests(unittest.TestCase):
         self.assertIn("runtime lock interrupted", ia_local.JOBS[jid]["message"])
 
 
+class AIJobPollingSnapshotTests(unittest.TestCase):
+    def test_job_endpoint_returns_detached_snapshot_under_guard(self):
+        jid = ia_local._job("snapshot-test")
+        request = mock.Mock()
+        with mock.patch.object(ia_local, "_guard_local_request"):
+            snapshot = ia_local.ai_job(jid, request)
+        self.assertEqual(snapshot["id"], jid)
+        self.assertIsNot(snapshot, ia_local.JOBS[jid])
+        snapshot["status"] = "changed-by-caller"
+        self.assertEqual(ia_local.JOBS[jid]["status"], "queued")
+
+    def test_job_endpoint_returns_404_for_missing_job(self):
+        request = mock.Mock()
+        with mock.patch.object(ia_local, "_guard_local_request"):
+            with self.assertRaises(ia_local.HTTPException) as caught:
+                ia_local.ai_job("missing-job-id", request)
+        self.assertEqual(caught.exception.status_code, 404)
+
+
 class RuntimeStopEscalationTests(unittest.TestCase):
     def test_stop_runtime_waits_after_kill_escalation(self):
         class StubbornProcess:
