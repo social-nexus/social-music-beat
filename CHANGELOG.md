@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Model publication rollback now attempts each cleanup/restore step independently so failure recovering one file does not block restoring the other; failed recovery leaves backups and annotates the original exception.
 - Stale import-staging cleanup now removes only folders matching the exact generated ID format, leaving malformed or unrelated hidden staging folders untouched.
 - Model recovery now rolls back the matching GGUF and metadata backups together whenever either half of a previously published pair is missing, preventing mixed model generations; regression coverage added.
 - Model backup recovery now treats dangling symlink destinations as occupied and preserves both the link and recovery backup instead of replacing an unexpected filesystem entry; regression coverage added.
