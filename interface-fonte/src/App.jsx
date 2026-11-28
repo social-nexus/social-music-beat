@@ -827,6 +827,7 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
     setBusy(true); setError(""); setMessage(tx("msgDeleteModel"));
     try {
       await http("/api/ai/models/" + encodeURIComponent(model), { method: "DELETE" });
+      if (!catalog.models.some((item) => item.id === model)) setModel(catalog.models[0]?.id || "");
       await refresh();
       setMessage(tx("msgModelDeleted"));
     } catch (e) {
