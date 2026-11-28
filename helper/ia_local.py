@@ -1139,8 +1139,8 @@ def _safe_import_filename(raw: str) -> str:
     if not basename.lower().endswith(".gguf"):
         raise HTTPException(400, "Selecione um arquivo .gguf.")
     basename = basename[:180]
-    if not basename.lower().endswith(".gguf"):
-        basename = basename[:-5] + ".gguf"
+    # Normalize extension case so imports are discoverable on case-sensitive filesystems.
+    basename = basename[:-5] + ".gguf"
     stem = basename[:-5].strip(" .")
     if not stem or stem in (".", ".."):
         raise HTTPException(400, "Nome de arquivo GGUF inválido.")
