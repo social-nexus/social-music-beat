@@ -1785,6 +1785,16 @@ class InterruptedInstallRecoveryTests(unittest.TestCase):
         self.assertEqual(restored, 0)
         self.assertTrue(backup.exists())
 
+    def test_cleanup_accepts_full_uuid_import_staging_name(self):
+        root = Path(TEMP_DATA) / "import-staging-full-uuid"
+        root.mkdir(parents=True, exist_ok=True)
+        stale = root / (".imported-" + "a" * 32 + ".staging")
+        stale.mkdir()
+        old = time.time() - 72 * 60 * 60
+        os.utime(stale, (old, old))
+        self.assertEqual(ia_local._cleanup_stale_model_import_staging(root), 1)
+        self.assertFalse(stale.exists())
+
     def test_stale_import_staging_cleanup_is_age_gated_and_scope_limited(self):
         root = Path(TEMP_DATA) / "import-staging-cleanup"
         root.mkdir(parents=True, exist_ok=True)
