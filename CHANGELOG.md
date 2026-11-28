@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Startup cleanup now also removes aged partial model downloads inside direct catalog model folders, while skipping unrelated directories, symlinks, recent files, and backups; regression tests cover the real storage layout.
 - Model-download and runtime-install workers now mark their queued jobs as failed if lock acquisition itself is interrupted, rather than leaving operations stuck in the queue; regression tests cover both paths.
 - Runtime directory swaps now restore the previous installation when publication is cancelled or interrupted after the new directory has been moved into place.
 - GGUF model publication now rolls back the previous model and metadata pair even when the publishing worker is cancelled or interrupted between atomic file moves.
