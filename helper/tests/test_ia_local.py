@@ -1006,6 +1006,25 @@ class ModelImportAtomicityTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((folder / "model.json").is_file())
         self.assertEqual(list(root.glob(".*.staging")), [])
 
+    async def test_import_holds_model_operation_lock_during_final_publication(self):
+        from contextlib import contextmanager
+        root = Path(TEMP_DATA) / "model-import-publication-lock"
+        root.mkdir(parents=True, exist_ok=True)
+        original_lock = ia_local._model_operation_lock
+        acquired = []
+
+        @contextmanager
+        def tracked_lock(model_id):
+            with original_lock(model_id):
+                acquired.append(model_id)
+                yield
+
+        with mock.patch.object(ia_local, "MODELS_DIR", root):
+            with mock.patch.object(ia_local, "_model_operation_lock", side_effect=tracked_lock):
+                result = await ia_local.import_model(await self._request(), await self._upload())
+        self.assertIn(result["id"], acquired)
+        self.assertTrue((root / result["id"] / "model.gguf").is_file())
+
     async def test_import_revalidates_storage_before_publish_and_cleans_staging(self):
         root = Path(TEMP_DATA) / "model-import-root-revalidation"
         root.mkdir(parents=True, exist_ok=True)
