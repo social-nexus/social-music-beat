@@ -367,29 +367,50 @@ class RuntimeCatalogTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ia_local._normalize_sha256("not-a-sha")
 
-    def test_stale_model_download_cleanup_removes_only_old_download_artifacts(self):
+    def test_stale_model_download_cleanup_removes_old_artifacts_in_catalog_folders(self):
         root = Path(TEMP_DATA) / "stale-download-cleanup"
         root.mkdir(parents=True, exist_ok=True)
-        stale_download = root / ".model.gguf.older.download"
-        stale_part = root / ".other.gguf.download.part"
-        recent = root / ".recent.gguf.download"
-        backup = root / ".model.gguf.backup"
-        nested = root / "nested"
-        nested.mkdir(exist_ok=True)
-        nested_stale = nested / ".nested.gguf.download"
-        for path in (stale_download, stale_part, recent, backup, nested_stale):
+        model_id = next(iter(ia_local.MODEL_CATALOG))
+        model_folder = root / model_id
+        model_folder.mkdir(exist_ok=True)
+        stale_download = model_folder / ".model.gguf.older.download"
+        stale_part = model_folder / ".other.gguf.download.part"
+        recent = model_folder / ".recent.gguf.download"
+        backup = model_folder / ".model.gguf.backup"
+        unrelated = root / "nested"
+        unrelated.mkdir(exist_ok=True)
+        unrelated_stale = unrelated / ".nested.gguf.download"
+        for path in (stale_download, stale_part, recent, backup, unrelated_stale):
             path.write_text("artifact", encoding="utf-8")
         old_time = 1
         os.utime(stale_download, (old_time, old_time))
         os.utime(stale_part, (old_time, old_time))
-        os.utime(nested_stale, (old_time, old_time))
+        os.utime(unrelated_stale, (old_time, old_time))
         removed = ia_local._cleanup_stale_model_downloads(root, older_than_seconds=3600)
         self.assertEqual(removed, 2)
         self.assertFalse(stale_download.exists())
         self.assertFalse(stale_part.exists())
         self.assertTrue(recent.exists())
         self.assertTrue(backup.exists())
-        self.assertTrue(nested_stale.exists())
+        self.assertTrue(unrelated_stale.exists())
+
+    def test_stale_model_download_cleanup_does_not_follow_symlinked_model_folder(self):
+        root = Path(TEMP_DATA) / "stale-download-cleanup-symlink"
+        root.mkdir(parents=True, exist_ok=True)
+        model_id = next(iter(ia_local.MODEL_CATALOG))
+        external = root / "external"
+        external.mkdir(exist_ok=True)
+        stale = external / ".model.gguf.download"
+        stale.write_text("keep", encoding="utf-8")
+        os.utime(stale, (1, 1))
+        linked = root / model_id
+        try:
+            linked.symlink_to(external, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlink creation is not available on this platform")
+        removed = ia_local._cleanup_stale_model_downloads(root, older_than_seconds=3600)
+        self.assertEqual(removed, 0)
+        self.assertTrue(stale.exists())
 
     def test_download_stops_when_over_expected_size_and_cleans_partial(self):
         import io
