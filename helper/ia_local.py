@@ -819,6 +819,9 @@ def _stop_runtime_locked():
             proc.wait(timeout=8)
         except subprocess.TimeoutExpired:
             proc.kill()
+            # Confirm termination after escalation so a stubborn child is not left
+            # running in the background with its model still occupying memory.
+            proc.wait(timeout=8)
     return True
 
 def _start_runtime(model_id: str, variant: str, gpu_layers: int = 0):
