@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Local AI job polling now returns a detached snapshot under the state lock, preventing concurrent workers from exposing mutable or inconsistent job state; regression tests added.
 - Added regression coverage for restoring deletion quarantines belonging to full-UUID imported models.
 - Imported GGUF models now use full UUID-based IDs to reduce collision risk; cleanup and deletion/recovery validation remain compatible with legacy 10-character IDs. Regression test added for full-UUID staging cleanup.
 - Imported GGUF filenames now truncate only the basename, preserving the `.gguf` extension and a bounded cross-platform filename length; regression test added.
