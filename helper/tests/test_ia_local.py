@@ -44,6 +44,29 @@ class RuntimeStopEscalationTests(unittest.TestCase):
         self.assertIsNone(ia_local.ACTIVE_MODEL)
         self.assertIsNone(ia_local.ACTIVE_VARIANT)
 
+    def test_stop_runtime_keeps_state_if_kill_wait_times_out(self):
+        class NeverStopsProcess:
+            def __init__(self):
+                self.wait_calls = 0
+            def poll(self):
+                return None
+            def terminate(self):
+                pass
+            def kill(self):
+                pass
+            def wait(self, timeout=None):
+                self.wait_calls += 1
+                raise subprocess.TimeoutExpired("llama-server", timeout)
+
+        proc = NeverStopsProcess()
+        with mock.patch.multiple(ia_local, PROCESS=proc, ACTIVE_MODEL="model-stuck", ACTIVE_VARIANT="runtime-stuck"):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                ia_local._stop_runtime()
+            self.assertIs(ia_local.PROCESS, proc)
+            self.assertEqual(ia_local.ACTIVE_MODEL, "model-stuck")
+            self.assertEqual(ia_local.ACTIVE_VARIANT, "runtime-stuck")
+        self.assertEqual(proc.wait_calls, 2)
+
 
 class RuntimeCatalogTests(unittest.TestCase):
     def test_runtime_root_safe_accepts_normal_directory(self):
