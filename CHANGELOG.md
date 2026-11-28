@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Model file publication now rejects symbolic-link destinations (including dangling links) and symlinked/invalid staging inputs before moving any files; regression tests added.
 - Model publication rollback now attempts each cleanup/restore step independently so failure recovering one file does not block restoring the other; failed recovery leaves backups and annotates the original exception.
 - Stale import-staging cleanup now removes only folders matching the exact generated ID format, leaving malformed or unrelated hidden staging folders untouched.
 - Model recovery now rolls back the matching GGUF and metadata backups together whenever either half of a previously published pair is missing, preventing mixed model generations; regression coverage added.
