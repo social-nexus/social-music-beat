@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- GGUF imports now clean up staged files even when the upload request is cancelled mid-stream; regression coverage verifies cleanup and upload closure.
 - Model download workers now recheck the installed file under the model lock and skip redundant queued downloads; regression coverage added.
 - Added regression coverage ensuring active-model deletion aborts and preserves GGUF files when runtime shutdown fails.
 - Local AI model activation failures now refresh runtime status before displaying the localized error, keeping UI state synchronized after failed starts/stops.
