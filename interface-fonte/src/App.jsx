@@ -820,6 +820,20 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
     finally { setBusy(false); }
   };
 
+  const deleteModel = async () => {
+    const installed = catalog.installed_models.find((item) => item.id === model);
+    if (!installed || busy) return;
+    if (!window.confirm(tx("deleteModelConfirm"))) return;
+    setBusy(true); setError(""); setMessage(tx("msgDeleteModel"));
+    try {
+      await http("/api/ai/models/" + encodeURIComponent(model), { method: "DELETE" });
+      await refresh();
+      setMessage(tx("msgModelDeleted"));
+    } catch (e) {
+      setError(tx("errOperationFailed"));
+    } finally { setBusy(false); }
+  };
+
   const loadMelodyReference = async (file) => {
     if (!file) return;
     if (!file.type.startsWith("audio/")) { setError(tx("errAudioFile")); return; }
@@ -1041,6 +1055,7 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
             <input type="file" accept=".gguf" className="hidden" disabled={busy} onChange={(e) => { importModel(e.target.files?.[0]); e.target.value = ""; }} />
           </label>
           <button disabled={busy || !runtimeInstalled || !installedSelected} onClick={activate} className="rounded-xl bg-pink-500 px-4 py-2.5 text-sm font-black text-white disabled:opacity-40">{tx("activateModel")}</button>
+          <button disabled={busy || !installedSelected} onClick={deleteModel} className="rounded-xl border border-red-400/30 px-4 py-2.5 text-sm font-bold text-red-200 disabled:opacity-40">{tx("deleteModel")}</button>
           {status.runtime_running && <button disabled={busy} onClick={async () => { setBusy(true); setError(""); setMessage(tx("msgStoppingEngine")); try { await http("/api/ai/runtime/stop", { method: "POST" }); await refresh(); setMessage(tx("msgEngineStopped")); } catch (e) { setError(tx("errOperationFailed")); } finally { setBusy(false); } }} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm">{tx("stopAI")}</button>}
         </div>
         <p className="text-xs text-zinc-500">{tx("importNote")}</p>
