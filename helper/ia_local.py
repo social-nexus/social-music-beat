@@ -800,6 +800,10 @@ def _recover_model_download_backups(root: Path, catalog: dict) -> int:
             continue
         target = folder / filename
         metadata = folder / "model.json"
+        # A dangling symlink also occupies the destination; never replace it
+        # during automatic recovery just because Path.exists() returns False.
+        if target.is_symlink() or metadata.is_symlink():
+            continue
         pattern = re.compile(r"^\." + re.escape(filename) + r"\.(?P<token>[0-9a-f]{32})\.backup$")
         try:
             target_backups = {}
