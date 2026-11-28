@@ -472,10 +472,20 @@ def _recover_runtime_backups(root: Path, catalog: dict) -> int:
                 if backup.is_symlink() or not backup.is_dir():
                     continue
                 binary = next(
-                    (p for p in backup.rglob(meta["binary"]) if p.is_file() and not p.is_symlink()),
+                    (
+                        p for p in backup.rglob(meta["binary"])
+                        if p.is_file() and not p.is_symlink()
+                        and p.stat().st_size > 0
+                    ),
                     None,
                 )
                 if binary is None:
+                    continue
+                # A recovery copy must contain a real, non-empty executable.
+                # Reject links that resolve outside the backup before publishing it.
+                try:
+                    binary.resolve().relative_to(backup.resolve())
+                except (OSError, ValueError):
                     continue
                 os.replace(backup, final)
                 restored += 1
