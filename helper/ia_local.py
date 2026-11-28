@@ -766,17 +766,30 @@ def _publish_model_files(staged: Path, target: Path, metadata_staged: Path, meta
         target_published = True
         os.replace(metadata_staged, metadata)
         metadata_published = True
-    except BaseException:
+    except BaseException as publish_error:
         # Roll back even when the publishing worker is cancelled or interrupted.
-        # Remove only files published by this transaction; preserve originals.
+        # Attempt each step independently: a failure restoring one side must not
+        # prevent the other original backup from being recovered.
+        rollback_errors = []
+        rollback_steps = []
         if target_published:
-            target.unlink(missing_ok=True)
+            rollback_steps.append(lambda: target.unlink(missing_ok=True))
         if metadata_published:
-            metadata.unlink(missing_ok=True)
+            rollback_steps.append(lambda: metadata.unlink(missing_ok=True))
         if target_backed_up:
-            os.replace(target_backup, target)
+            rollback_steps.append(lambda: os.replace(target_backup, target))
         if metadata_backed_up:
-            os.replace(metadata_backup, metadata)
+            rollback_steps.append(lambda: os.replace(metadata_backup, metadata))
+        for step in rollback_steps:
+            try:
+                step()
+            except BaseException as rollback_error:
+                rollback_errors.append(rollback_error)
+        if rollback_errors and hasattr(publish_error, "add_note"):
+            publish_error.add_note(
+                "Rollback had additional failures; backups may remain for startup recovery: "
+                + "; ".join(str(error)[:160] for error in rollback_errors)
+            )
         raise
     else:
         # A publicação já foi concluída; falhas de limpeza não devem reportar
