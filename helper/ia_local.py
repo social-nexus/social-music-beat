@@ -592,6 +592,11 @@ def _install_runtime_worker(jid: str, variant: str):
     meta = RUNTIME_CATALOG[variant]
     try:
         _assert_runtime_root_safe()
+        # Avoid re-downloading packages when a prior queued installation finished.
+        with _RUNTIME_OPERATION_LOCK:
+            if _runtime_binary(variant) is not None:
+                _update_job(jid, status="done", progress=100, message="Runtime já estava instalado e foi confirmado.")
+                return
         _update_job(jid, status="downloading", progress=0, message="Baixando runtime oficial llama.cpp…")
         with tempfile.TemporaryDirectory(prefix="smb-llama-") as td:
             temp = Path(td)
