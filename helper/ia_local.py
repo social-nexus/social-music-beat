@@ -692,8 +692,10 @@ def _install_runtime_worker_locked(jid: str, variant: str):
             if os.name != "nt":
                 installed.chmod(installed.stat().st_mode | 0o111)
         _update_job(jid, status="done", progress=100, message="Runtime instalado e verificado.")
-    except Exception as exc:
+    except BaseException as exc:
         _update_job(jid, status="error", message=str(exc)[:350])
+        if not isinstance(exc, Exception):
+            raise
 
 def _model_file(model_id: str) -> Path:
     if model_id not in MODEL_CATALOG:
@@ -803,8 +805,10 @@ def _download_model_worker_locked(jid: str, model_id: str):
         # Arquivo e metadados são publicados como uma transação com rollback.
         _publish_model_files(staged, target, metadata_staged, metadata)
         _update_job(jid, status="done", progress=100, message="Modelo baixado e verificado.")
-    except Exception as exc:
+    except BaseException as exc:
         _update_job(jid, status="error", message=str(exc)[:350])
+        if not isinstance(exc, Exception):
+            raise
     finally:
         if staged is not None:
             staged.unlink(missing_ok=True)
