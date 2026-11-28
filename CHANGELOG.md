@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Per-model and per-runtime lock registries now release their reference counts even if waiting to acquire a lock is interrupted, preventing stale registry entries after exceptional thread exits.
 - The local AI status endpoint now snapshots process metadata and recent jobs under the shared state lock, avoiding mixed runtime fields and mutable job objects in concurrent responses.
 - GGUF import now serializes its final folder publication with activation and deletion locks, preventing a newly visible imported model from racing with management operations.
 - Local AI stop failures now refresh runtime status before showing the localized error, so the UI reflects whether the server is still running after a failed shutdown.
