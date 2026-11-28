@@ -886,6 +886,7 @@ class DuplicateModelDownloadTests(unittest.TestCase):
         self.assertEqual(ia_local.JOBS[jid]["status"], "done")
         self.assertEqual(ia_local.JOBS[jid]["progress"], 100)
         self.assertIn("já estava instalado", ia_local.JOBS[jid]["message"].lower())
+        ia_local.JOBS.pop(jid, None)
 
 class ModelImportAtomicityTests(unittest.IsolatedAsyncioTestCase):
     async def _request(self):
