@@ -121,15 +121,27 @@ def _cleanup_stale_model_downloads(root: Path, *, older_than_seconds: int = 48 *
     removed = 0
     if root.is_symlink() or not root.is_dir():
         return 0
-    for pattern in (".*.download", ".*.download.part"):
-        for artifact in root.glob(pattern):
-            try:
-                if artifact.is_file() and artifact.stat().st_mtime < cutoff:
-                    artifact.unlink()
-                    removed += 1
-            except OSError:
-                # Best-effort cleanup: preserve files if they cannot be inspected/removed.
-                continue
+    # Catalog downloads live one directory below the models root. Inspect only
+    # direct model folders and never recurse through imported content or symlinks.
+    folders = [root]
+    try:
+        folders.extend(
+            child for child in root.iterdir()
+            if child.is_dir() and not child.is_symlink()
+            and child.name in MODEL_CATALOG
+        )
+    except OSError:
+        return 0
+    for folder in folders:
+        for pattern in (".*.download", ".*.download.part"):
+            for artifact in folder.glob(pattern):
+                try:
+                    if artifact.is_file() and not artifact.is_symlink() and artifact.stat().st_mtime < cutoff:
+                        artifact.unlink()
+                        removed += 1
+                except OSError:
+                    # Best-effort cleanup: preserve files if they cannot be inspected/removed.
+                    continue
     return removed
 
 # Startup cleanup is age-gated (48h) and restricted to abandoned hidden staging artifacts.
