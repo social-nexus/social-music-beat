@@ -1,5 +1,6 @@
 import os
 import tempfile
+import subprocess
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -8,6 +9,40 @@ TEMP_DATA = tempfile.mkdtemp(prefix="smb-ai-tests-")
 os.environ["SOCIAL_MUSIC_BEAT_DATA"] = TEMP_DATA
 
 import ia_local
+
+
+class RuntimeStopEscalationTests(unittest.TestCase):
+    def test_stop_runtime_waits_after_kill_escalation(self):
+        class StubbornProcess:
+            def __init__(self):
+                self.terminate_called = False
+                self.kill_called = False
+                self.wait_calls = 0
+
+            def poll(self):
+                return None
+
+            def terminate(self):
+                self.terminate_called = True
+
+            def wait(self, timeout=None):
+                self.wait_calls += 1
+                if self.wait_calls == 1:
+                    raise subprocess.TimeoutExpired("llama-server", timeout)
+                return 0
+
+            def kill(self):
+                self.kill_called = True
+
+        proc = StubbornProcess()
+        with mock.patch.multiple(ia_local, PROCESS=proc, ACTIVE_MODEL="test-model", ACTIVE_VARIANT="test-runtime"):
+            self.assertTrue(ia_local._stop_runtime())
+        self.assertTrue(proc.terminate_called)
+        self.assertTrue(proc.kill_called)
+        self.assertEqual(proc.wait_calls, 2)
+        self.assertIsNone(ia_local.PROCESS)
+        self.assertIsNone(ia_local.ACTIVE_MODEL)
+        self.assertIsNone(ia_local.ACTIVE_VARIANT)
 
 
 class RuntimeCatalogTests(unittest.TestCase):
