@@ -785,7 +785,7 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
     setBusy(true); setError(""); setMessage(tx("msgPrepareRuntime"));
     try {
       const r = await jsonPost("/api/ai/runtime/install", { variant: runtime });
-      if (r.job_id) await waitJob(r.job_id, "Motor instalado e verificado.");
+      if (r.job_id) await waitJob(r.job_id, tx("msgRuntimeInstalled"));
       await refresh();
     } catch (e) {
       // Runtime/model operations return backend-localized details; keep the UI locale consistent.
@@ -798,7 +798,7 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
     setBusy(true); setError(""); setMessage(tx("msgPrepareModelDownload"));
     try {
       const r = await jsonPost("/api/ai/models/download", { model_id: model, accept_license: gemmaAccepted });
-      if (r.job_id) await waitJob(r.job_id, "Modelo instalado e verificado.");
+      if (r.job_id) await waitJob(r.job_id, tx("msgDownloadedModelVerified"));
       await refresh();
     } catch (e) {
       // Runtime/model operations return backend-localized details; keep the UI locale consistent.
