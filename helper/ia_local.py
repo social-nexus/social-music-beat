@@ -1049,8 +1049,13 @@ async def import_model(request: Request, file: UploadFile = File(...)):
                 raise ValueError("A pasta temporária de importação foi redirecionada.")
         except OSError as exc:
             raise ValueError("Não foi possível validar a pasta temporária de importação.") from exc
-        # A pasta só fica visível ao gerenciador depois de arquivo e metadados validados.
-        os.replace(staged_folder, folder)
+        # Serialize the final publication with activation/deletion for this ID.
+        # The folder becomes discoverable only while its model-operation lock is held.
+        with _model_operation_lock(model_id):
+            _assert_models_root_safe()
+            if staged_folder.is_symlink() or not staged_folder.is_dir() or folder.exists() or folder.is_symlink():
+                raise ValueError("A pasta final de importação não está disponível para publicação segura.")
+            os.replace(staged_folder, folder)
     except BaseException:
         # Also clean staging if the request is cancelled while streaming.
         shutil.rmtree(staged_folder, ignore_errors=True)
