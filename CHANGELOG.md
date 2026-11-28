@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Model-download and runtime-install workers now mark their queued jobs as failed if lock acquisition itself is interrupted, rather than leaving operations stuck in the queue; regression tests cover both paths.
 - Runtime directory swaps now restore the previous installation when publication is cancelled or interrupted after the new directory has been moved into place.
 - GGUF model publication now rolls back the previous model and metadata pair even when the publishing worker is cancelled or interrupted between atomic file moves.
 - Model and runtime background workers now mark jobs as failed when interrupted by cancellation-level exceptions, then re-raise the interruption; temporary artifacts are still cleaned up.
