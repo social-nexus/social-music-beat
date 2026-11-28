@@ -754,6 +754,10 @@ def _publish_model_files(staged: Path, target: Path, metadata_staged: Path, meta
         raise ValueError("A publicação de modelos não aceita destinos ou arquivos temporários simbólicos.")
     if not staged.is_file() or not metadata_staged.is_file():
         raise ValueError("Os arquivos temporários de publicação são inválidos.")
+    # Existing destinations may only be regular files. A directory at either
+    # destination is unexpected and must not be moved into a backup silently.
+    if (target.exists() and not target.is_file()) or (metadata.exists() and not metadata.is_file()):
+        raise ValueError("Os destinos da publicação devem ser arquivos regulares.")
     token = uuid.uuid4().hex
     target_backup = target.with_name(f".{target.name}.{token}.backup")
     metadata_backup = metadata.with_name(f".{metadata.name}.{token}.backup")
