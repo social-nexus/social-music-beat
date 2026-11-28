@@ -170,7 +170,11 @@ def _recover_model_delete_quarantines(root: Path, catalog: dict) -> int:
             if model_id in catalog:
                 candidates = [quarantine / catalog[model_id]["filename"]]
             else:
-                candidates = list(quarantine.glob("*.gguf"))
+                candidates = [
+                    item for item in quarantine.iterdir()
+                    if item.is_file() and item.suffix.lower() == ".gguf" and not item.is_symlink()
+                ]
+                # Include legacy uppercase extensions on case-sensitive filesystems.
                 # Require a single imported GGUF; ambiguous recovery stays quarantined.
                 if len(candidates) != 1:
                     continue
