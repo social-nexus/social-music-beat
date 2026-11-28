@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Runtime shutdown now waits for process exit after force-kill escalation, reducing the chance of a lingering llama-server; added regression coverage.
 - Fix stale local AI model selection after catalog refresh; preserve imported selections and recover to a valid fallback after deletion, with regression coverage.
 - Use the selected interface language for local AI manager startup errors, with regression coverage.
 - Prevent oversized GGUF imports in the UI before uploading, with a localized 30 GB limit warning.
