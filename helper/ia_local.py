@@ -457,7 +457,9 @@ def _recover_runtime_backups(root: Path, catalog: dict) -> int:
         return 0
     for variant, meta in catalog.items():
         final = root / variant
-        if final.exists():
+        # Path.exists() is False for a dangling symlink. Treat every symlink as
+        # an occupied destination so recovery never replaces an unexpected link.
+        if final.exists() or final.is_symlink():
             continue
         backups = list(root.glob(f".{variant}.backup-*"))
         # Unreadable backup timestamps must not abort application startup.
