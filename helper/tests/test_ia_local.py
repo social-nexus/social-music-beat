@@ -912,7 +912,7 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertEqual(metadata.read_text(encoding="utf-8"), "old-metadata")
         self.assertTrue(any("Rollback had additional failures" in note
                            for note in getattr(caught.exception, "__notes__", [])))
-        self.assertTrue(any(folder.glob(".*.backup")))
+        self.assertTrue(list(folder.glob(".*.backup")))
 
     def test_backup_stage_failure_preserves_original_files(self):
         root = Path(TEMP_DATA) / "model-backup-stage-failure"
