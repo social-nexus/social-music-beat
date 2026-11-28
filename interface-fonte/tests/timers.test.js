@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 const checks = [
+  ["runtime stop failure refreshes status before showing localized error", /http\("\/api\/ai\/runtime\/stop", \{ method: "POST" \}\)[\s\S]*?catch \(e\) \{ \/\/ A failed stop can mean the process is still alive; refresh without hiding the original error\.[\s\S]*?try \{ await refresh\(\); \} catch \{ \/\* preserve the stop error \*\/ \}[\s\S]*?setError\(tx\("errOperationFailed"\)\)/],
   ["local model deletion is confirmed and localized before request", /window\.confirm\(tx\("deleteModelConfirm"\)\)[\s\S]*?http\("\/api\/ai\/models\/" \+ encodeURIComponent\(model\), \{ method: "DELETE" \}\)/],
   ["local model deletion button is disabled while busy and requires an installed model", /disabled=\{busy \|\| !installedSelected\} onClick=\{deleteModel\}/],
   ["catalog refresh preserves a valid installed or imported model selection and recovers from stale IDs", /const availableModelIds = new Set\(\[\.\.\.c\.models, \.\.\.c\.installed_models\]\.map\(\(item\) => item\.id\)\);\s*setModel\(\(current\) => current && availableModelIds\.has\(current\) \? current : \(c\.models\[0\]\?\.id \|\| c\.installed_models\[0\]\?\.id \|\| ""\)\)/],
