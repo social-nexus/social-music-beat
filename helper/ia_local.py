@@ -713,13 +713,18 @@ def _download_model_worker_locked(jid: str, model_id: str):
     try:
         _assert_models_root_safe()
         meta = MODEL_CATALOG[model_id]
+        target_dir = MODELS_DIR / model_id
+        target = target_dir / meta["filename"]
+        # A second queued request may arrive while the first download is running.
+        # Recheck under the per-model lock before doing any network work.
+        if _safe_model_file(target_dir, target):
+            _update_job(jid, status="done", progress=100, message="Modelo já estava instalado e foi confirmado.")
+            return
         _update_job(jid, status="verifying", message="Consultando hash e tamanho no Hugging Face…")
         digest, size = _hf_file_digest(meta["repo"], meta["filename"])
-        target_dir = MODELS_DIR / model_id
         target_dir.mkdir(parents=True, exist_ok=True)
         if target_dir.is_symlink():
             raise ValueError("A pasta do modelo é um link simbólico; download bloqueado por segurança.")
-        target = target_dir / meta["filename"]
         if target.is_symlink():
             raise ValueError("O arquivo do modelo é um link simbólico; download bloqueado por segurança.")
         staged = target.with_name(f".{target.name}.{uuid.uuid4().hex}.download")
