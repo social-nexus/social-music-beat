@@ -718,7 +718,7 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
     setProviderModel((old) => old || p.selected_model || p.providers.find((x) => x.id === p.selected_provider)?.models?.[0] || "");
     const compatible = c.runtimes.filter((r) => r.compatible);
     setRuntime((old) => old && compatible.some((r) => r.id === old) ? old : (compatible.find((r) => r.installed)?.id || compatible.find((r) => r.backend === "cpu")?.id || compatible[0]?.id || ""));
-    if (!model && c.models.length) setModel(c.models[0].id);
+    const availableModelIds = new Set([...c.models, ...c.installed_models].map((item) => item.id));\n    setModel((current) => current && availableModelIds.has(current) ? current : (c.models[0]?.id || c.installed_models[0]?.id || ""));
   }, [model]);
 
   useEffect(() => { refresh().catch(() => setError(tx("errOperationFailed"))); }, [refresh]);
