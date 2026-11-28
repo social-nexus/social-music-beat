@@ -1142,10 +1142,10 @@ def _safe_import_filename(raw: str) -> str:
     basename = re.sub(r"[^A-Za-z0-9._-]", "_", basename).strip(" .")
     if not basename.lower().endswith(".gguf"):
         raise HTTPException(400, "Selecione um arquivo .gguf.")
-    basename = basename[:180]
+    # Bound the stem while preserving the complete extension on every platform.
+    stem = basename[:-5].strip(" .")[:175]
     # Normalize extension case so imports are discoverable on case-sensitive filesystems.
-    basename = basename[:-5] + ".gguf"
-    stem = basename[:-5].strip(" .")
+    basename = stem + ".gguf"
     if not stem or stem in (".", ".."):
         raise HTTPException(400, "Nome de arquivo GGUF inválido.")
     if stem.upper() in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}:
