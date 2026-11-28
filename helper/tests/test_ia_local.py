@@ -787,6 +787,34 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertFalse(staged.exists())
         self.assertTrue(metadata_staged.exists())
 
+    def test_model_publish_interruption_restores_previous_pair(self):
+        root = Path(TEMP_DATA) / "model-publish-interrupted"
+        folder = root / "qwen3-4b-q4km"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / ia_local.MODEL_CATALOG["qwen3-4b-q4km"]["filename"]
+        metadata = folder / "model.json"
+        target.write_bytes(b"previous-model")
+        metadata.write_text("previous-metadata", encoding="utf-8")
+        staged = folder / ".new-model.download"
+        metadata_staged = folder / ".new-metadata.json.tmp"
+        staged.write_bytes(b"replacement-model")
+        metadata_staged.write_text("replacement-metadata", encoding="utf-8")
+        real_replace = ia_local.os.replace
+
+        def interrupt_metadata_publish(source, destination):
+            if Path(source) == metadata_staged and Path(destination) == metadata:
+                raise KeyboardInterrupt("publish interrupted")
+            return real_replace(source, destination)
+
+        with mock.patch.object(ia_local.os, "replace", side_effect=interrupt_metadata_publish):
+            with self.assertRaisesRegex(KeyboardInterrupt, "publish interrupted"):
+                ia_local._publish_model_files(staged, target, metadata_staged, metadata)
+        self.assertEqual(target.read_bytes(), b"previous-model")
+        self.assertEqual(metadata.read_text(encoding="utf-8"), "previous-metadata")
+        self.assertEqual(list(folder.glob("*.backup")), [])
+        self.assertFalse(staged.exists())
+        self.assertTrue(metadata_staged.exists())
+
     def test_backup_stage_failure_preserves_original_files(self):
         root = Path(TEMP_DATA) / "model-backup-stage-failure"
         folder = root / "qwen3-4b-q4km"
