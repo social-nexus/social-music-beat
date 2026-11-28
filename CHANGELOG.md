@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Added safe local model deletion from the AI composer, with confirmation, localized feedback, and selection reset after imported-model removal.
 - Hardening of local model/runtime storage roots: symlink and redirected-path validation before installation, model download, import, activation, deletion, and runtime recovery.
 - GGUF imports are staged and validated (size, header, safe filename, metadata) and storage is revalidated immediately before atomic publication; regression coverage verifies cleanup when storage validation changes mid-upload.
 - Runtime installation uses validated staged packages, pinned SHA-256 checks, guarded replacement/rollback, and recovery validation.
