@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 const checks = [
+  ["local AI job polling has a finite 3-hour safety timeout", /const maxWaitMs = 3 \* 60 \* 60 \* 1000/],
+  ["local AI job polling tolerates up to four consecutive transient errors", /consecutivePollErrors >= 5/],
+  ["local AI polling encodes the job identifier in its URL", /encodeURIComponent\(id\)/],
+  ["local AI polling fails safely on unexpected job statuses", /!\["queued", "downloading", "verifying"\]\.includes\(j\.status\)/],
   ["Whisper failure fallback uses selected UI locale", /if \(job\.status === "erro"\) throw new Error\(job\.msg \|\| tx\("errWhisperJobFailed"\)\)/],
   ["music task start error uses selected UI locale", /async function submitTask\(params, file, uiLanguage = "pt"\)[\s\S]*?uiText\(uiLanguage, "errTaskStart"\)/],
   ["AI job fallback errors and progress messages are localized", /setMessage\(j\.message \|\| tx\("working"\)\)[\s\S]*?tx\("errOperationFailed"\)/],
