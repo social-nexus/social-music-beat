@@ -594,7 +594,8 @@ def _replace_runtime_directory(staged: Path, final: Path, *, expected_binary: st
                 active_binary.resolve().relative_to(final.resolve())
             except ValueError:
                 raise ValueError("O executável ativado está fora da pasta do runtime.") from None
-    except Exception:
+    except BaseException:
+        # Restore the previous runtime even if publication is cancelled or interrupted.
         # Move the failed activation aside first, then restore the previous install.
         if final.exists() and staged and not staged.exists():
             try:
