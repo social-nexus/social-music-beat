@@ -884,6 +884,36 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertFalse(staged.exists())
         self.assertTrue(metadata_staged.exists())
 
+    def test_rollback_continues_restoring_metadata_if_model_restore_fails(self):
+        root = Path(TEMP_DATA) / "model-publish-rollback-partial"
+        folder = root / "qwen3-4b-q4km"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / ia_local.MODEL_CATALOG["qwen3-4b-q4km"]["filename"]
+        metadata = folder / "model.json"
+        target.write_bytes(b"old-model")
+        metadata.write_text("old-metadata", encoding="utf-8")
+        staged = folder / ".replacement.download"
+        metadata_staged = folder / ".replacement-metadata.tmp"
+        staged.write_bytes(b"new-model")
+        metadata_staged.write_text("new-metadata", encoding="utf-8")
+        real_replace = os.replace
+
+        def fail_publish_and_model_restore(source, destination):
+            source_path, destination_path = Path(source), Path(destination)
+            if source_path == metadata_staged and destination_path == metadata:
+                raise KeyboardInterrupt("publish interrupted")
+            if source_path.name.endswith(".backup") and destination_path == target:
+                raise OSError("model restore failed")
+            return real_replace(source, destination)
+
+        with mock.patch.object(ia_local.os, "replace", side_effect=fail_publish_and_model_restore):
+            with self.assertRaisesRegex(KeyboardInterrupt, "publish interrupted") as caught:
+                ia_local._publish_model_files(staged, target, metadata_staged, metadata)
+        self.assertEqual(metadata.read_text(encoding="utf-8"), "old-metadata")
+        self.assertTrue(any("Rollback had additional failures" in note
+                           for note in getattr(caught.exception, "__notes__", [])))
+        self.assertTrue(any(folder.glob(".*.backup")))
+
     def test_backup_stage_failure_preserves_original_files(self):
         root = Path(TEMP_DATA) / "model-backup-stage-failure"
         folder = root / "qwen3-4b-q4km"
