@@ -1549,6 +1549,28 @@ class ModelDownloadPublicationRecoveryTests(unittest.TestCase):
         self.assertEqual((folder / "model.gguf").read_bytes(), b"GGUFold")
         self.assertTrue((folder / ".model.gguf.not-a-token.backup").exists())
 
+    def test_recovery_rolls_back_both_files_when_only_model_is_missing(self):
+        root = Path(TEMP_DATA) / "model-publish-recovery-half-pair"
+        folder = root / "test-model"
+        folder.mkdir(parents=True, exist_ok=True)
+        metadata = folder / "model.json"
+        metadata.write_text('{"version":"new"}', encoding="utf-8")
+        token = "e" * 32
+        target_backup = folder / f".model.gguf.{token}.backup"
+        metadata_backup = folder / f".model.json.{token}.backup"
+        target_backup.write_bytes(b"GGUFold")
+        metadata_backup.write_text('{"version":"old"}', encoding="utf-8")
+        # A missing GGUF beside new metadata is an incomplete transaction;
+        # restore the matching old pair rather than mixing generations.
+        restored = ia_local._recover_model_download_backups(
+            root, {"test-model": {"filename": "model.gguf"}}
+        )
+        self.assertEqual(restored, 2)
+        self.assertEqual((folder / "model.gguf").read_bytes(), b"GGUFold")
+        self.assertEqual(json.loads(metadata.read_text(encoding="utf-8")), {"version": "old"})
+        self.assertFalse(target_backup.exists())
+        self.assertFalse(metadata_backup.exists())
+
     def test_recovery_preserves_dangling_symlink_destinations(self):
         root = Path(TEMP_DATA) / "model-publish-recovery-dangling-link"
         folder = root / "test-model"
