@@ -524,6 +524,25 @@ class RuntimeCatalogTests(unittest.TestCase):
         self.assertTrue(bad.exists())
 
 
+    def test_runtime_backup_recovery_skips_empty_executable_and_uses_valid_backup(self):
+        root = Path(TEMP_DATA) / "runtime-backup-empty-binary"
+        root.mkdir(parents=True, exist_ok=True)
+        final = root / "variant"
+        empty = root / ".variant.backup-empty"
+        valid = root / ".variant.backup-valid"
+        empty.mkdir()
+        valid.mkdir()
+        (empty / "server").write_bytes(b"")
+        (valid / "server").write_bytes(b"valid-runtime")
+        catalog = {"variant": {"binary": "server"}}
+
+        restored = ia_local._recover_runtime_backups(root, catalog)
+
+        self.assertEqual(restored, 1)
+        self.assertEqual((final / "server").read_bytes(), b"valid-runtime")
+        self.assertTrue(empty.exists())
+
+
     def test_runtime_binary_rejects_symlink_escape_and_accepts_internal_binary(self):
         root = Path(TEMP_DATA) / "runtime-binary-safe"
         variant = "win-cpu-x64"
