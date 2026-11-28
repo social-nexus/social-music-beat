@@ -1,6 +1,7 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Imported GGUF models now use full UUID-based IDs to reduce collision risk; cleanup and deletion/recovery validation remain compatible with legacy 10-character IDs. Regression test added for full-UUID staging cleanup.
 - Imported GGUF filenames now truncate only the basename, preserving the `.gguf` extension and a bounded cross-platform filename length; regression test added.
 - Interrupted deletion recovery now recognizes legacy imported GGUF files with uppercase or mixed-case extensions on case-sensitive filesystems; regression test added.
 - GGUF import filename validation regression coverage now includes invalid extensions, empty names, Windows reserved device names, and path-like input sanitization.
