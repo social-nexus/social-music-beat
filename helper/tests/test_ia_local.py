@@ -1952,6 +1952,18 @@ class RuntimeArchiveHardeningTests(unittest.TestCase):
             ia_local._extract_archive(root / "unknown", root / "out", "rar")
 
 
+class ImportedQuarantineRecoveryFullUUIDTests(unittest.TestCase):
+    def test_recovers_quarantine_for_full_uuid_model_id(self):
+        root = Path(TEMP_DATA) / "imported-quarantine-full-uuid"
+        root.mkdir(parents=True, exist_ok=True)
+        model_id = "imported-" + "a" * 32
+        quarantine = root / ("." + model_id + ".deleting-" + "b" * 32)
+        quarantine.mkdir(parents=True, exist_ok=True)
+        (quarantine / "model.gguf").write_bytes(b"GGUF" + b"x" * 32)
+        restored = ia_local._recover_model_delete_quarantines(root, {})
+        self.assertEqual(restored, 1)
+        self.assertTrue((root / model_id / "model.gguf").is_file())
+
 class ImportedQuarantineRecoveryLegacyExtensionTests(unittest.TestCase):
     def test_recovers_single_legacy_uppercase_gguf_file(self):
         root = Path(TEMP_DATA) / "imported-quarantine-uppercase-extension"
