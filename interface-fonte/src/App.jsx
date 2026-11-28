@@ -721,7 +721,7 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
     if (!model && c.models.length) setModel(c.models[0].id);
   }, [model]);
 
-  useEffect(() => { refresh().catch((e) => setError(e.message)); }, [refresh]);
+  useEffect(() => { refresh().catch(() => setError(tx("errOperationFailed"))); }, [refresh]);
 
   const waitJob = async (id, doneMessage) => {
     const startedAt = Date.now();
