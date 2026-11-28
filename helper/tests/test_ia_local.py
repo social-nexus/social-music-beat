@@ -1946,3 +1946,10 @@ class ImportedFilenameNormalizationTests(unittest.TestCase):
     def test_imported_gguf_extension_is_normalized_to_lowercase(self):
         self.assertEqual(ia_local._safe_import_filename("MyModel.GGUF"), "MyModel.gguf")
         self.assertEqual(ia_local._safe_import_filename("nested\\\\folder\\\\MODEL.GgUf"), "MODEL.gguf")
+
+    def test_import_filename_rejects_non_gguf_and_handles_reserved_names(self):
+        for invalid in ("model.bin", "", None):
+            with self.assertRaises(ia_local.HTTPException):
+                ia_local._safe_import_filename(invalid)
+        self.assertEqual(ia_local._safe_import_filename("CON.GGUF"), "model_CON.gguf")
+        self.assertEqual(ia_local._safe_import_filename("../unsafe name.GGUF"), "unsafe_name.gguf")
