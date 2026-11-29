@@ -87,12 +87,23 @@ def models_dir() -> Path:
 MODELS_DIR = models_dir()
 LOG_DIR = ROOT / "logs"
 
+def _redirects_elsewhere(path: Path) -> bool:
+    """True se a PRÓPRIA pasta é um link/junção que leva para outro lugar.
+
+    Compara com a pasta-mãe já resolvida: diferenças acima dela feitas pelo sistema
+    (nome curto 8.3 do Windows, /var -> /private/var no macOS) não contam como redirecionamento.
+    """
+    resolved = path.resolve()
+    expected = path.absolute().parent.resolve() / path.name
+    return os.path.normcase(str(resolved)) != os.path.normcase(str(expected))
+
+
 def _assert_models_root_safe() -> Path:
     if MODELS_DIR.is_symlink() or not MODELS_DIR.is_dir():
         raise ValueError("A pasta de modelos está ausente ou é um link simbólico; operação bloqueada.")
     try:
         resolved = MODELS_DIR.resolve()
-        if resolved != MODELS_DIR.absolute():
+        if _redirects_elsewhere(MODELS_DIR):
             raise ValueError("A pasta de modelos não pode redirecionar para outro caminho.")
     except OSError as exc:
         raise ValueError("Não foi possível validar a pasta de modelos.") from exc
@@ -108,7 +119,7 @@ def _assert_runtime_root_safe() -> Path:
         raise ValueError("A pasta do runtime está ausente ou é um link simbólico; operação bloqueada.")
     try:
         resolved = RUNTIME_DIR.resolve()
-        if resolved != RUNTIME_DIR.absolute():
+        if _redirects_elsewhere(RUNTIME_DIR):
             raise ValueError("A pasta do runtime não pode redirecionar para outro caminho.")
     except OSError as exc:
         raise ValueError("Não foi possível validar a pasta do runtime.") from exc
@@ -471,7 +482,7 @@ def _recover_runtime_backups(root: Path, catalog: dict) -> int:
     if root.is_symlink() or not root.is_dir():
         return 0
     try:
-        if root.resolve() != root.absolute():
+        if _redirects_elsewhere(root):
             return 0
     except OSError:
         return 0

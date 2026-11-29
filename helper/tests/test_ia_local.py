@@ -1301,6 +1301,41 @@ class DuplicateModelDownloadTests(unittest.TestCase):
         self.assertIn("já estava instalado", ia_local.JOBS[jid]["message"].lower())
         ia_local.JOBS.pop(jid, None)
 
+
+class RedirectDetectionTests(unittest.TestCase):
+    """A pasta só é bloqueada quando ELA MESMA aponta para outro lugar.
+
+    No GitHub Actions a pasta temporária do Windows usa nome curto (RUNNER~1) e a do macOS
+    fica sob /var -> /private/var; antes isso bloqueava modelos e runtime em todo teste.
+    """
+
+    def _link_dir(self, link: Path, target: Path):
+        if os.name == "nt":
+            result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)],
+                                    capture_output=True, text=True)
+            if result.returncode != 0:
+                self.skipTest("Não foi possível criar junção: " + result.stdout + result.stderr)
+        else:
+            try:
+                link.symlink_to(target, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"Symlink creation unavailable: {exc}")
+
+    def test_parent_redirection_by_the_system_is_not_blocked(self):
+        base = Path(tempfile.mkdtemp(prefix="smb-redirect-"))
+        real = base / "real"
+        (real / "models").mkdir(parents=True)
+        self._link_dir(base / "alias", real)
+        self.assertFalse(ia_local._redirects_elsewhere(base / "alias" / "models"))
+        self.assertFalse(ia_local._redirects_elsewhere(real / "models"))
+
+    def test_folder_that_is_itself_a_link_is_still_blocked(self):
+        base = Path(tempfile.mkdtemp(prefix="smb-redirect-"))
+        outside = base / "outside"
+        outside.mkdir()
+        self._link_dir(base / "models", outside)
+        self.assertTrue(ia_local._redirects_elsewhere(base / "models"))
+
 class ModelImportAtomicityTests(unittest.IsolatedAsyncioTestCase):
     async def _request(self):
         from starlette.requests import Request
