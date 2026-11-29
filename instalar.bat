@@ -15,25 +15,37 @@ call "%~dp0config.bat"
 
 if not defined SOCIAL_NEXUS_MODELS_DIR goto configurar_armazenamento
 if not exist "%SOCIAL_NEXUS_MODELS_DIR%" goto armazenamento_indisponivel
-goto armazenamento_ok
+REM A biblioteca ja existe (talvez criada pelo Social Sound): traz para ela o que estiver fora
+REM e repara a junction dos checkpoints do ACE-Step.
+echo.
+echo Verificando a biblioteca de modelos e o redirecionamento do ACE-Step...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0helper\storage_manager.ps1" -App social-music-beat -Root "%SOCIAL_NEXUS_MODELS_DIR%"
+if errorlevel 2 goto cancelado_armazenamento
+if errorlevel 1 goto falha_armazenamento
+goto armazenamento_pronto
 
 :configurar_armazenamento
 echo.
-echo Vamos configurar onde os modelos de IA serao armazenados.
-echo O assistente prefere um segundo SSD quando disponivel; se houver apenas um, usara o disco do Windows.
+echo Vamos escolher onde os modelos de IA serao guardados.
+echo Se o computador tem mais de um SSD, escolha o que voce quer usar para os modelos.
+echo O Social Sound, se instalado, usa a mesma pasta e nao baixa de novo o que ja estiver la.
+set "SOCIAL_MUSIC_BEAT_STORAGE_NO_PAUSE=1"
 call "%~dp0configurar_armazenamento.bat"
-if errorlevel 1 goto falha_armazenamento
+set "STORAGE_EXIT=%ERRORLEVEL%"
+set "SOCIAL_MUSIC_BEAT_STORAGE_NO_PAUSE="
+if "%STORAGE_EXIT%"=="2" goto cancelado_armazenamento
+if not "%STORAGE_EXIT%"=="0" goto falha_armazenamento
+
+:armazenamento_pronto
 call "%~dp0config.bat"
 if not defined SOCIAL_NEXUS_MODELS_DIR goto falha_armazenamento
 if not exist "%SOCIAL_NEXUS_MODELS_DIR%" goto falha_armazenamento
-
-:armazenamento_ok
 echo.
-echo Verificando e reparando o redirecionamento dos modelos do ACE-Step...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0helper\storage_manager.ps1" -Root "%SOCIAL_NEXUS_MODELS_DIR%"
-if errorlevel 1 goto falha_armazenamento
-call "%~dp0config.bat"
-echo.
+echo Destino dos modelos:
+echo   Biblioteca .......... %SOCIAL_NEXUS_MODELS_DIR%
+echo   Modelos GGUF ........ %SOCIAL_MUSIC_BEAT_MODELS_DIR%
+echo   Hugging Face ........ %HF_HOME%
+echo   PyTorch ............. %TORCH_HOME%
 echo ACE-Step e armazenamento preparados.
 
 echo.
@@ -96,7 +108,14 @@ exit /b 0
 :armazenamento_indisponivel
 echo.
 echo A biblioteca de modelos configurada nao esta acessivel: %SOCIAL_NEXUS_MODELS_DIR%
-echo Reconecte o disco ou execute configurar_armazenamento.bat manualmente para escolher outro local.
+echo Conecte o SSD e rode o instalar.bat de novo, ou execute configurar_armazenamento.bat para escolher outra pasta.
+echo Nada sera baixado no disco do Windows por conta propria.
+pause
+exit /b 1
+
+:cancelado_armazenamento
+echo.
+echo A escolha da pasta de modelos foi cancelada. Os modelos de voz e do ACE-Step nao foram baixados.
 pause
 exit /b 1
 
@@ -114,7 +133,8 @@ exit /b 1
 
 :falha_armazenamento
 echo.
-echo Nao foi possivel configurar o armazenamento dos modelos.
+echo Nao foi possivel preparar a biblioteca de modelos. Leia a mensagem acima.
+echo Os arquivos originais foram preservados. Rode o instalar.bat de novo depois de corrigir.
 pause
 exit /b 1
 

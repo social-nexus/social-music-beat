@@ -1084,6 +1084,22 @@ class RuntimeCatalogTests(unittest.TestCase):
             os.environ.pop("SOCIAL_MUSIC_BEAT_MODELS_DIR", None)
             self.assertEqual(ia_local.models_dir(), ia_local.ROOT / "models")
 
+    def test_status_flags_gguf_in_shared_library(self):
+        # A rota de status exige uma requisição local (proteção da API da release 3.1.0).
+        from starlette.requests import Request
+        request = Request({"type": "http", "method": "GET", "headers": [(b"host", b"localhost:8002")]})
+        library = Path(TEMP_DATA) / "IA_MODELS"
+        (library / "LLM").mkdir(parents=True, exist_ok=True)
+        with mock.patch.dict(os.environ, {"SOCIAL_NEXUS_MODELS_DIR": str(library)}),                 mock.patch.object(ia_local, "MODELS_DIR", library / "LLM"):
+            status = ia_local.ai_status(request)
+            self.assertIs(status["shared_library"], True)
+            self.assertEqual(status["models_directory"], str(library / "LLM"))
+        with mock.patch.dict(os.environ, {"SOCIAL_NEXUS_MODELS_DIR": str(library)}),                 mock.patch.object(ia_local, "MODELS_DIR", Path(TEMP_DATA) / "private-models"):
+            self.assertIs(ia_local.ai_status(request)["shared_library"], False)
+        with mock.patch.dict(os.environ):
+            os.environ.pop("SOCIAL_NEXUS_MODELS_DIR", None)
+            self.assertIs(ia_local.ai_status(request)["shared_library"], False)
+
     def test_data_is_outside_source_music_folder(self):
         self.assertNotEqual(ia_local.ROOT, Path(ia_local.__file__).parent / "musicas")
 

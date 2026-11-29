@@ -189,6 +189,9 @@ async function http(url, opts) {
   if (!r.ok) throw new Error((data && (data.detail || data.error)) || text.slice(0, 300) || `Erro ${r.status}`);
   return data;
 }
+// Abre a pasta das músicas (SHARED na biblioteca) no explorador de arquivos.
+const openMusicFolder = () => http("/api/pastas/abrir", { method: "POST" });
+
 const jsonPost = (url, body) =>
   http(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -416,7 +419,12 @@ function LegendaModal({ track, tracks, onClose, language = "pt" }) {
         const s = await http(`/api/legenda/job/${jid}`);
         setMsg(s.msg || tx("working"));
         if (s.status === "erro") throw new Error(s.msg);
-        if (s.status === "pronto") { setRes(s); setMsg(""); break; }
+        if (s.status === "pronto") {
+          // A legenda vai para a pasta das músicas (SHARED na biblioteca), ao lado do áudio.
+          let salvo = null;
+          try { salvo = await jsonPost("/api/legenda/salvar", { file: track.file, srt: s.srt, lrc: s.lrc }); } catch (e) { salvo = null; }
+          setRes({ ...s, salvo }); setMsg(""); break;
+        }
         if (s.status !== "rodando") throw new Error(tx("errUnexpectedTaskStatus"));
       }
     } catch (e) {
@@ -505,10 +513,17 @@ function LegendaModal({ track, tracks, onClose, language = "pt" }) {
               {res.info.modo === "whisper" ? `${Math.round(res.info.confianca * 100)}% ${tx("wordsMatched")}` : `${tx("alignmentQuality")} ${Math.round(res.info.confianca * 100)}%`}
             </div>
             {res.avisos.map((a, i) => <div key={i} className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">{a}</div>)}
+            {res.salvo && <div className="text-xs text-zinc-400 break-all">{tx("savedToMusicFolder")} <b className="text-zinc-200">{Object.values(res.salvo.arquivos || {}).join(", ")}</b></div>}
             <textarea readOnly rows={8} className={`${inputCls} font-mono text-xs`} value={res.srt} />
             <div className="flex flex-wrap gap-2">
-              <button onClick={() => baixar(res.srt, "srt")} className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-black">{tx("downloadSrt")}</button>
-              <button onClick={() => baixar(res.lrc, "lrc")} className="rounded-lg border border-white/20 px-4 py-2 text-xs font-bold">{tx("downloadLrc")}</button>
+              {res.salvo ? (
+                <button onClick={() => openMusicFolder().catch(() => setMsg(tx("errOpenFolder")))} className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-black">{tx("openFolder")}</button>
+              ) : (
+                <>
+                  <button onClick={() => baixar(res.srt, "srt")} className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-black">{tx("downloadSrt")}</button>
+                  <button onClick={() => baixar(res.lrc, "lrc")} className="rounded-lg border border-white/20 px-4 py-2 text-xs font-bold">{tx("downloadLrc")}</button>
+                </>
+              )}
               <button onClick={() => navigator.clipboard.writeText(res.srt).catch(() => {})} className="rounded-lg border border-white/20 px-4 py-2 text-xs font-bold">{tx("copy")}</button>
             </div>
           </div>
@@ -1699,13 +1714,12 @@ export default function App() {
                       {t.style && <div className="truncate text-[11px] text-zinc-600">{t.style}</div>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={t.file}
-                        download={`${t.title}.${String(t.file).split(".").pop()}`}
+                      <button
+                        onClick={() => openMusicFolder().catch(() => setErr(tx("errOpenFolder")))}
                         className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/10"
                       >
-                        <Download size={14} /> {tx("download")}
-                      </a>
+                        <Download size={14} /> {tx("openFolder")}
+                      </button>
                       {(t.kind === "song" || t.kind === "banda") && (
                         <button disabled={busy} onClick={() => separateTrack(t)} className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/10 disabled:opacity-40">
                           <Scissors size={14} /> {tx("separate")}

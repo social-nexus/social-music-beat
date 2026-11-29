@@ -5,6 +5,9 @@ import json
 import math
 import os
 import re
+import shutil
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -17,8 +20,65 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
 BASE = Path(__file__).parent
-DATA = BASE / "musicas"
-DATA.mkdir(exist_ok=True)
+LEGACY_DATA = BASE / "musicas"
+
+
+def music_dir() -> Path:
+    """Músicas prontas: <biblioteca>/SHARED/SOCIAL MUSIC BEAT/MUSICAS (docs/ARMAZENAMENTO.md);
+    sem biblioteca, a pasta de sempre (helper/musicas)."""
+    raiz = os.environ.get("SOCIAL_NEXUS_MODELS_DIR")
+    return Path(raiz).expanduser() / "SHARED" / "SOCIAL MUSIC BEAT" / "MUSICAS" if raiz else LEGACY_DATA
+
+
+def _move_file_safely(src: Path, dst: Path) -> None:
+    try:
+        os.replace(src, dst)  # mesmo disco
+        return
+    except OSError:
+        pass
+    temp = dst.with_name(f".movendo-{dst.name}")
+    try:
+        shutil.copy2(src, temp)
+        os.replace(temp, dst)
+    except OSError:
+        temp.unlink(missing_ok=True)
+        raise
+    src.unlink(missing_ok=True)
+
+
+def move_old_library(old: Path, new: Path) -> int:
+    """Na primeira vez com a biblioteca, leva as músicas de helper/musicas para SHARED.
+
+    Só acontece se a pasta nova ainda não tem biblioteca.json. Arquivos ocultos (temporários,
+    quarentenas) ficam; nada é sobrescrito; o biblioteca.json vai por último, então uma
+    interrupção no meio é retomada na próxima abertura. Devolve quantos arquivos foram movidos.
+    """
+    try:
+        if (not (old / "biblioteca.json").is_file() or (new / "biblioteca.json").exists()
+                or old.resolve() == new.resolve()):
+            return 0
+        files = [f for f in old.iterdir() if f.is_file() and not f.is_symlink() and not f.name.startswith(".")]
+    except OSError:
+        return 0
+    new.mkdir(parents=True, exist_ok=True)
+    moved = 0
+    for f in sorted(files, key=lambda item: item.name == "biblioteca.json"):
+        target = new / f.name
+        if target.exists():
+            continue
+        try:
+            _move_file_safely(f, target)
+            moved += 1
+        except OSError:
+            if f.name == "biblioteca.json":
+                return moved  # sem o índice, a pasta antiga continua valendo
+    return moved
+
+
+DATA = music_dir()
+if DATA != LEGACY_DATA:
+    move_old_library(LEGACY_DATA, DATA)
+DATA.mkdir(parents=True, exist_ok=True)
 LIB_FILE = DATA / "biblioteca.json"
 WEB = BASE / "web"
 ACE = os.environ.get("ACE_URL", "http://127.0.0.1:8001").rstrip("/")
@@ -958,6 +1018,54 @@ def job_status(jid: str):
 
 
 # ---------------------------------------------------------------- arquivos e interface
+def open_folder(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        os.startfile(str(path))  # noqa: S606 - pasta fixa do próprio programa
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
+@app.post("/api/pastas/abrir")
+def open_music_folder():
+    """Abre a pasta das músicas no Explorer (pedidos de outros sites já são barrados pelo middleware)."""
+    open_folder(DATA)
+    return {"ok": True, "pasta": str(DATA)}
+
+
+_CAPTION_TEXT_LIMIT = 2 * 1024 * 1024
+
+
+@app.post("/api/legenda/salvar")
+def save_caption_next_to_track(dados: dict):
+    """Grava a legenda (.srt e .lrc) ao lado da música, na pasta das músicas, em vez de Downloads."""
+    file = str(dados.get("file", ""))
+    name = file.removeprefix("/musicas/")
+    if not file.startswith("/musicas/") or not name or name != Path(name).name or name.startswith("."):
+        raise HTTPException(400, "Música inválida.")
+    track = DATA / name
+    if track.is_symlink() or not track.is_file():
+        raise HTTPException(404, "Música não encontrada.")
+    saved = {}
+    for ext in ("srt", "lrc"):
+        text = dados.get(ext)
+        if not isinstance(text, str) or not text.strip():
+            continue
+        if len(text.encode("utf-8")) > _CAPTION_TEXT_LIMIT:
+            raise HTTPException(413, "Legenda grande demais.")
+        target = track.with_suffix("." + ext)
+        temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            temp.write_text(text, encoding="utf-8")
+            os.replace(temp, target)
+        finally:
+            temp.unlink(missing_ok=True)
+        saved[ext] = target.name
+    return {"ok": True, "pasta": str(DATA), "arquivos": saved}
+
+
 app.mount("/musicas", StaticFiles(directory=str(DATA)), name="musicas")
 if WEB.is_dir():
     app.mount("/", StaticFiles(directory=str(WEB), html=True), name="web")

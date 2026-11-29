@@ -37,7 +37,7 @@ Tudo roda no seu computador. A internet só é usada na instalação, para baixa
 
 1. **Baixe este repositório:** botão verde **Code → Download ZIP** (ou `git clone`) e extraia numa pasta de fácil acesso, por exemplo `C:\SocialMusicBeat`.
 2. Dê duplo clique em `instalar.bat`. Se o ACE-Step ainda não estiver instalado, o assistente oferece baixar automaticamente o pacote portátil oficial e extraí-lo em `C:\ACE-Step-1.5`. Se você já tiver o ACE-Step em outra pasta, informe o caminho quando solicitado.
-3. Na primeira execução, o instalador também configura a biblioteca de modelos: prefere um segundo SSD disponível (por exemplo, `D:\IA_MODELS`) e usa o SSD do Windows quando há apenas um. Você pode aceitar o caminho sugerido ou digitar outro.
+3. Na primeira execução, o instalador pergunta onde guardar os modelos (a biblioteca compartilhada com o Social Sound): sugere um segundo SSD disponível (por exemplo, `D:\IA_MODELS`) e usa o SSD do Windows quando há apenas um. Você pode aceitar o caminho sugerido ou digitar outro. Veja [Onde ficam os modelos](#onde-ficam-os-modelos-biblioteca-social-nexus).
 4. O instalador cria o ambiente do separador de voz, instala as dependências (incluindo o Keyring para armazenar chaves de API no cofre do sistema), verifica o Keyring, instala o Whisper (legendas modo Preciso) e baixa os modelos. **Demora e baixa vários GB; mantenha a internet conectada e tenha espaço livre suficiente.**
 
 Se algum download falhar, rode o `instalar.bat` de novo: o que já foi baixado não é baixado outra vez.
@@ -68,22 +68,39 @@ Se algum download falhar, rode o `instalar.bat` de novo: o que já foi baixado n
 - **Ligar:** duplo clique em `iniciar.bat`. Abrem duas janelas pretas (**não feche**) e uma janela própria do Edge em `http://localhost:8002`. Na primeira vez, o motor demora alguns minutos para ligar; um aviso amarelo aparece no topo até ficar pronto.
 - **Desligar:** duplo clique em `parar.bat`. Fechar só a janela do programa **não** desliga os motores nem libera a placa de vídeo.
 
-## Armazenamento compartilhado de modelos (opcional, Windows)
+## Onde ficam os modelos (biblioteca Social Nexus)
 
-O Social Music Beat pode usar uma biblioteca central de modelos compartilhada com outros aplicativos Social Nexus, como o Social Sound. Por padrao, nada muda: os modelos continuam nos diretorios locais de cada usuario.
+O Social Music Beat e o [Social Sound](https://github.com/pedroibd/social-sound) guardam os modelos numa pasta só, a **biblioteca de modelos**. Especificação completa: [docs/ARMAZENAMENTO.md](docs/ARMAZENAMENTO.md).
 
-Para configurar outro SSD, feche as ferramentas e execute `configurar_armazenamento.bat`. O assistente sugere `D:\\IA_MODELS`, mas aceita outro caminho. Os caches de LLM, Hugging Face e PyTorch são copiados e verificados por tamanho e SHA-256; a remoção dessas origens é opcional. Para o ACE-Step, o assistente identifica a pasta real usando o Python da própria instalação, copia e verifica os pesos e cria uma junction NTFS no caminho original `checkpoints`. O backup original do ACE-Step é mantido para que você possa testar uma geração antes de apagá-lo manualmente. Programas, ambientes Python e runtime llama.cpp permanecem nas pastas de instalação/dados atuais.
+- **Um SSD só:** instale uma ou as duas ferramentas. Os modelos em comum (Whisper, Qwen/Gemma, cache do PyTorch e do Hugging Face) são baixados uma única vez.
+- **Dois ou mais SSDs:** instale os programas onde quiser e guarde os modelos no SSD que você escolher. Nada obriga a usar o disco do Windows.
 
-Com a biblioteca configurada, novos downloads do Qwen/Gemma, Whisper e Demucs usam a pasta central pelas variáveis de ambiente. O ACE-Step continua usando o caminho `<instalação>\\checkpoints`, mas essa pasta é redirecionada para `ACE-Step` na biblioteca central por uma junction do Windows; assim, não depende de suporte a `ACESTEP_CHECKPOINTS_DIR`. Se o disco configurado estiver desconectado, a inicialização é interrompida com aviso; não há fallback silencioso para o disco do Windows.
+Na primeira instalação, o `instalar.bat` pergunta onde criar a biblioteca e sugere um segundo SSD, quando há um (por exemplo `D:\IA_MODELS`). Se a biblioteca já existe (criada pelo Social Sound), ele a reaproveita e só traz para ela o que estiver fora.
 
-Estrutura criada:
+Para trocar de SSD depois, feche as duas ferramentas (`parar.bat`) e execute `configurar_armazenamento.bat`. O assistente:
+- move a biblioteca inteira, inclusive os modelos do Social Sound;
+- procura modelos antigos em `%USERPROFILE%\.cache` e nas pastas das variáveis `HF_HOME`/`TORCH_HOME` do Windows;
+- copia só o que falta, nunca sobrescreve e confere cada arquivo pelo SHA-256;
+- só apaga os originais com a sua confirmação.
+
+O ACE-Step continua usando o caminho `<instalação>\checkpoints`, redirecionado para `ACE-Step` na biblioteca por uma junction do Windows. Se não for possível redirecionar o ACE-Step, a troca de SSD é recusada sem alterar nada.
+
+Se o SSD configurado estiver desconectado, o `iniciar.bat` e o `instalar.bat` param com um aviso. Nunca baixam nada no disco do Windows por conta própria. Programas, ambientes Python e o runtime llama.cpp continuam nas pastas da instalação.
+
+Estrutura:
 ```
-D:\\IA_MODELS\\
-├── LLM\\
-├── HuggingFace\\
-├── Torch\\
-└── ACE-Step\\
+D:\IA_MODELS\
+├── HuggingFace\hub\         compartilhado (Whisper e outros)
+├── Torch\                   compartilhado (Demucs)
+├── LLM\<id>\                compartilhado (Qwen/Gemma GGUF)
+├── Narradores\              Social Sound
+├── Social-Sound\MARK\       Social Sound
+├── ACE-Step\                Social Music Beat (junction)
+├── Runtimes\llama.cpp\      compartilhado (motor da IA local, baixado uma vez para as duas ferramentas)
+└── SHARED\SOCIAL MUSIC BEAT\MUSICAS\   suas músicas, faixas separadas e legendas (.srt/.lrc)
 ```
+
+No Linux e no macOS, crie `~/.config/social-nexus/model-storage.sh` com `export SOCIAL_NEXUS_MODELS_DIR="/caminho/IA_MODELS"`.
 
 ## Como usar (resumo)
 

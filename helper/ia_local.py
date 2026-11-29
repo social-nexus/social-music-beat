@@ -27,6 +27,7 @@ from urllib.request import Request as URLRequest, urlopen
 import httpx
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from ai_providers import generate_with_provider
+import runtime_compartilhado
 
 router = APIRouter(prefix="/api/ai", tags=["ia-local"])
 LOCK = threading.RLock()
@@ -77,13 +78,20 @@ def data_root() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "social-music-beat"
 
 ROOT = data_root()
-RUNTIME_DIR = ROOT / "runtime"
+# Motor llama.cpp: na biblioteca Social Nexus (Runtimes/llama.cpp), compartilhado com o
+# Social Sound; sem biblioteca, continua na pasta de dados desta instalação.
+RUNTIME_DIR = runtime_compartilhado.runtime_dir(ROOT / "runtime")
+if runtime_compartilhado.is_shared(RUNTIME_DIR):
+    # Atualização sem rodar o instalador: traz o motor que estava no C: para a biblioteca.
+    runtime_compartilhado.bring_old_runtime(ROOT / "runtime", RUNTIME_DIR)
+APP_ID = "social-music-beat"
+APP_NAMES = {"social-sound": "Social Sound", "social-music-beat": "Social Music Beat"}
 
 def models_dir() -> Path:
     """Diretorio GGUF; compartilhavel entre ferramentas quando configurado."""
     return Path(os.environ.get("SOCIAL_MUSIC_BEAT_MODELS_DIR", str(ROOT / "models"))).expanduser()
 
-# O runtime llama.cpp e os logs continuam locais a esta instalacao.
+# Os logs continuam locais a esta instalacao.
 MODELS_DIR = models_dir()
 LOG_DIR = ROOT / "logs"
 
@@ -714,6 +722,10 @@ def _install_runtime_worker_locked(jid: str, variant: str):
                 with _RUNTIME_OPERATION_LOCK:
                     # Revalidate root immediately before publishing the staged runtime.
                     _assert_runtime_root_safe()
+                    other = runtime_compartilhado.used_by_other_app(RUNTIME_DIR, APP_ID, variant)
+                    if other:
+                        raise ValueError(f"Este motor está aberto no {APP_NAMES.get(other, other)}. "
+                                         "Desligue a IA local lá antes de reinstalar.")
                     # Serialize final swaps when duplicate install requests race.
                     if _runtime_binary(variant) is None:
                         _replace_runtime_directory(staged, final, expected_binary=meta['binary'])
@@ -1058,6 +1070,7 @@ def _stop_runtime_locked():
             PROCESS = None
             ACTIVE_MODEL = None
             ACTIVE_VARIANT = None
+    runtime_compartilhado.clear_in_use(RUNTIME_DIR, APP_ID)
     return True
 
 def _start_runtime(model_id: str, variant: str, gpu_layers: int = 0):
@@ -1099,6 +1112,7 @@ def _start_runtime_locked(model_id: str, variant: str, gpu_layers: int = 0):
         log.close()
     with LOCK:
         PROCESS, ACTIVE_MODEL, ACTIVE_VARIANT = proc, model_id, variant
+    runtime_compartilhado.mark_in_use(RUNTIME_DIR, APP_ID, variant, proc.pid)
     deadline = time.time() + 180
     while time.time() < deadline:
         if proc.poll() is not None:
@@ -1114,6 +1128,18 @@ def _start_runtime_locked(model_id: str, variant: str, gpu_layers: int = 0):
     _stop_runtime()
     raise RuntimeError("O modelo demorou demais para iniciar. Verifique memória RAM/VRAM e o log.")
 
+def _models_in_shared_library() -> bool:
+    """GGUFs na biblioteca Social Nexus podem estar em uso pelo Social Sound."""
+    shared_root = os.environ.get("SOCIAL_NEXUS_MODELS_DIR")
+    if not shared_root:
+        return False
+    try:
+        root = Path(shared_root).expanduser().resolve()
+        models = MODELS_DIR.resolve()
+    except OSError:
+        return False
+    return models == root or root in models.parents
+
 @router.get("/status")
 def ai_status(request: Request):
     _guard_local_request(request)
@@ -1128,7 +1154,10 @@ def ai_status(request: Request):
     return {"runtime_installed": any(_runtime_binary(k) for k in RUNTIME_CATALOG),
             "runtime_running": running, "active_model": active_model,
             "active_variant": active_variant, "port": PORT,
-            "data_directory": str(ROOT), "jobs": jobs}
+            "data_directory": str(ROOT),
+            "models_directory": str(MODELS_DIR),
+            "shared_library": _models_in_shared_library(),
+            "jobs": jobs}
 
 @router.get("/catalog")
 def ai_catalog(request: Request):
