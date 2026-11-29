@@ -145,7 +145,6 @@ def _cleanup_stale_model_downloads(root: Path, *, older_than_seconds: int = 48 *
     return removed
 
 # Startup cleanup is age-gated (48h) and restricted to abandoned hidden staging artifacts.
-_cleanup_stale_model_downloads(MODELS_DIR)
 def _recover_model_delete_quarantines(root: Path, catalog: dict) -> int:
     """Restore a valid quarantined model only when its published folder is missing.
 
@@ -196,8 +195,6 @@ def _recover_model_delete_quarantines(root: Path, catalog: dict) -> int:
     return restored
 
 
-# Restore valid deletion quarantines only if the original model folder is missing.
-_recover_model_delete_quarantines(MODELS_DIR, MODEL_CATALOG)
 
 RUNTIME_CATALOG = {
     "win-cpu-x64": {
@@ -541,7 +538,6 @@ def _cleanup_stale_model_import_staging(root: Path, *, older_than_seconds: int =
 
 
 # Startup cleanup only after helper definition; safe against a redirected model root.
-_cleanup_stale_model_import_staging(MODELS_DIR)
 
 
 def _runtime_binary(variant: str) -> Path | None:
@@ -571,7 +567,6 @@ def _runtime_binary(variant: str) -> Path | None:
         return None
 
 # Recover interrupted runtime swaps only if the published directory is absent.
-_recover_runtime_backups(RUNTIME_DIR, RUNTIME_CATALOG)
 
 def _replace_runtime_directory(staged: Path, final: Path, *, expected_binary: str | None = None):
     """Swap runtime folders only after validating non-symlink staged and active binaries."""
@@ -880,8 +875,22 @@ def _recover_model_download_backups(root: Path, catalog: dict) -> int:
     return restored
 
 
-# Recover interrupted model-file/metadata publication transactions at startup.
-_recover_model_download_backups(MODELS_DIR, MODEL_CATALOG)
+def _run_startup_recovery() -> None:
+    """Recuperação e limpeza ao iniciar, depois que RUNTIME_CATALOG e MODEL_CATALOG existem.
+
+    Antes cada chamada ficava logo após a sua função; algumas usavam MODEL_CATALOG antes da
+    definição e o módulo quebrava ao ser importado (o servidor não abria). A ordem original foi mantida.
+    """
+    _cleanup_stale_model_downloads(MODELS_DIR)
+    # Restore valid deletion quarantines only if the original model folder is missing.
+    _recover_model_delete_quarantines(MODELS_DIR, MODEL_CATALOG)
+    _cleanup_stale_model_import_staging(MODELS_DIR)
+    _recover_runtime_backups(RUNTIME_DIR, RUNTIME_CATALOG)
+    # Recover interrupted model-file/metadata publication transactions at startup.
+    _recover_model_download_backups(MODELS_DIR, MODEL_CATALOG)
+
+
+_run_startup_recovery()
 
 
 def _download_model_worker(jid: str, model_id: str):
@@ -904,8 +913,10 @@ def _download_model_worker_locked(jid: str, model_id: str):
         target_dir = MODELS_DIR / model_id
         target = target_dir / meta["filename"]
         # A second queued request may arrive while the first download is running.
-        # Recheck under the per-model lock before doing any network work.
-        if _safe_model_file(target_dir, target):
+        # Recheck under the per-model lock before doing any network work. Only a
+        # confirmed install (model file + its metadata) is skipped; a leftover or
+        # unverified file is downloaded again and replaced atomically.
+        if _model_install_confirmed(model_id, target_dir, target):
             _update_job(jid, status="done", progress=100, message="Modelo já estava instalado e foi confirmado.")
             return
         _update_job(jid, status="verifying", message="Consultando hash e tamanho no Hugging Face…")
@@ -940,6 +951,21 @@ def _download_model_worker_locked(jid: str, model_id: str):
             staged.with_suffix(staged.suffix + ".part").unlink(missing_ok=True)
         if metadata_staged is not None:
             metadata_staged.unlink(missing_ok=True)
+
+def _model_install_confirmed(model_id: str, target_dir: Path, target: Path) -> bool:
+    """True quando o modelo foi publicado por completo: arquivo seguro + model.json coerente."""
+    if not _safe_model_file(target_dir, target):
+        return False
+    metadata = target_dir / "model.json"
+    if metadata.is_symlink() or not metadata.is_file():
+        return False
+    try:
+        data = json.loads(metadata.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(data, dict) and data.get("model_id") == model_id
+            and data.get("filename") == target.name and bool(data.get("sha256")))
+
 
 def _safe_model_file(model_folder: Path, candidate: Path) -> bool:
     """Reject symlinks and paths resolving outside a model's own directory."""

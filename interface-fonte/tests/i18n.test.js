@@ -71,7 +71,10 @@ for (const locale of requiredLocales) {
   }
 }
 
-const localizedGgufLimit = { pt: "O arquivo GGUF excede o limite de 30 GB. Escolha um arquivo menor.", en: "The GGUF file exceeds the 30 GB limit. Choose a smaller file.", es: "El archivo GGUF supera el límite de 30 GB. Elija un archivo más pequeño." };\nfor (const locale of requiredLocales) { if (uiText(locale, "errGgufTooLarge") !== localizedGgufLimit[locale]) { failed = true; console.error("GGUF limit warning mismatch:", locale); } }\n\nconst localizedAuditLabels = {
+const localizedGgufLimit = { pt: "O arquivo GGUF excede o limite de 30 GB. Escolha um arquivo menor.", en: "The GGUF file exceeds the 30 GB limit. Choose a smaller file.", es: "El archivo GGUF supera el límite de 30 GB. Elija un archivo más pequeño." };
+for (const locale of requiredLocales) { if (uiText(locale, "errGgufTooLarge") !== localizedGgufLimit[locale]) { failed = true; console.error("GGUF limit warning mismatch:", locale); } }
+
+const localizedAuditLabels = {
   pt: {"deleteFileConfirm":"Isso apaga o arquivo.","captionLines":"linhas","captionMode":"modo","wordsMatched":"das palavras casaram","alignmentQuality":"qualidade do encaixe","bandOnly":"só a banda"},
   en: {"deleteFileConfirm":"This deletes the file.","captionLines":"lines","captionMode":"mode","wordsMatched":"of words matched","alignmentQuality":"alignment quality","bandOnly":"band only"},
   es: {"deleteFileConfirm":"Esto elimina el archivo.","captionLines":"líneas","captionMode":"modo","wordsMatched":"de las palabras coincidieron","alignmentQuality":"calidad de sincronización","bandOnly":"solo banda"},

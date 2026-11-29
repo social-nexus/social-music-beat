@@ -42,7 +42,8 @@ const checks = [
   ["separation job failures are normalized to localized messages, including interruption detection in EN", /const backendError = \(s\.msg \|\| ""\)\.toLowerCase\(\)[\s\S]*?backendError\.includes\("interrupted"\)[\s\S]*?tx\("errUnexpectedJobStatus"\)/],
   ["ACE task errors use the selected interface language", /async function waitResult\(id, uiLanguage = "pt"\)[\s\S]*?uiText\(uiLanguage, "errAceFailure"\)[\s\S]*?uiText\(uiLanguage, "errUnexpectedTaskStatus"\)/],
   ["both ACE task polling call sites pass interface language", /waitResult\(id, uiLanguage\)[\s\S]*waitResult\(id, uiLanguage\)/],
-  ["initial local AI manager refresh errors use selected UI locale", /useEffect\(\(\) => \{ refresh\(\)\.catch\(\(\) => setError\(tx\("errOperationFailed"\)\)\); \}, \[refresh\]\)/],\n  ["runtime installation errors use localized generic message", /const installRuntime[\s\S]*?catch \(e\) \{\s*\/\/ Runtime\/model operations return backend-localized details; keep the UI locale consistent\.\s*setError\(tx\("errOperationFailed"\)\);/],
+  ["initial local AI manager refresh errors use selected UI locale", /useEffect\(\(\) => \{ refresh\(\)\.catch\(\(\) => setError\(tx\("errOperationFailed"\)\)\); \}, \[refresh\]\)/],
+  ["runtime installation errors use localized generic message", /const installRuntime[\s\S]*?catch \(e\) \{\s*\/\/ Runtime\/model operations return backend-localized details; keep the UI locale consistent\.\s*setError\(tx\("errOperationFailed"\)\);/],
   ["model download errors use localized generic message", /const downloadModel[\s\S]*?catch \(e\) \{\s*\/\/ Runtime\/model operations return backend-localized details; keep the UI locale consistent\.\s*setError\(tx\("errOperationFailed"\)\);/],
   ["model activation failure refreshes runtime status before showing localized error", /const activate[\s\S]*?catch \(e\) \{\s*\/\/ Refresh after a failed activation[\s\S]*?try \{ await refresh\(\); \} catch \{ \/\* preserve the activation error \*\/ \}\s*setError\(tx\("errOperationFailed"\)\);/],
   ["GGUF import errors use localized generic message", /const importModel[\s\S]*?catch \(e\) \{\s*\/\/ Runtime\/model operations return backend-localized details; keep the UI locale consistent\.\s*setError\(tx\("errOperationFailed"\)\);/],
@@ -50,7 +51,8 @@ const checks = [
   ["generic operation failures use selected locale rather than raw backend error", /try \{ await fn\(phase\); \} catch \(e\) \{ failed = true; setErr\(tx\("errOperationFailed"\)\); \}/],
   ["AI lyric composition failures use localized generic error", /const generate = async \(\) =>[\s\S]*?\/api\/ai\/generate-lyrics[\s\S]*?catch \(e\) \{\s*\/\/ Provider failures may contain backend-language details; show the selected UI locale\.\s*setError\(tx\("errOperationFailed"\)\);/],
 
-  ["GGUF imports larger than 30 GB are blocked before upload", /const importModel = async \(file\) => \{\s*if \(!file\) return;\s*if \(file\.size > 30 \* 1024 \*\* 3\) \{ setError\(tx\("errGgufTooLarge"\)\); setMessage\("?"\); return; \}/],\n  ["persisted interface language is restricted to supported locales", /const savedLanguage = localStorage\.getItem\("socialMusicBeat\.language"\);\s*return \["pt", "en", "es"\]\.includes\(savedLanguage\) \? savedLanguage : "pt";/],
+  ["GGUF imports larger than 30 GB are blocked before upload", /const importModel = async \(file\) => \{\s*if \(!file\) return;\s*if \(file\.size > 30 \* 1024 \*\* 3\) \{ setError\(tx\("errGgufTooLarge"\)\); setMessage\("?"\); return; \}/],
+  ["persisted interface language is restricted to supported locales", /const savedLanguage = localStorage\.getItem\("socialMusicBeat\.language"\);\s*return \["pt", "en", "es"\]\.includes\(savedLanguage\) \? savedLanguage : "pt";/],
 ];
 
 let failed = false;

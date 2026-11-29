@@ -1,5 +1,7 @@
+import json
 import os
 import tempfile
+import time
 import subprocess
 import unittest
 from unittest import mock
@@ -493,6 +495,8 @@ class RuntimeCatalogTests(unittest.TestCase):
     def test_model_download_interruption_marks_job_error_and_cleans_staging(self):
         model_id = "qwen3-4b-q4km"
         root = Path(TEMP_DATA) / "model-download-interrupted"
+        # A pasta de modelos precisa existir: sem ela o download é bloqueado antes de começar.
+        root.mkdir(parents=True, exist_ok=True)
         jid = ia_local._job("model")
         def interrupt(url, dest, size, job_id):
             dest.write_bytes(b"partial")
@@ -1014,7 +1018,8 @@ class RuntimeCatalogTests(unittest.TestCase):
                 ia_local._publish_model_files(staged, target, metadata_staged, metadata)
         self.assertEqual(target.read_bytes(), b"original-model")
         self.assertEqual(metadata.read_text(encoding="utf-8"), "original-metadata")
-        self.assertFalse(staged.exists())
+        # Os temporários continuam com quem chamou (o worker apaga no finally).
+        self.assertTrue(staged.exists())
         self.assertTrue(metadata_staged.exists())
         self.assertEqual(list(folder.glob("*.backup")), [])
 
@@ -1282,6 +1287,9 @@ class DuplicateModelDownloadTests(unittest.TestCase):
         model_dir.mkdir(parents=True, exist_ok=True)
         model_file = model_dir / model_meta["filename"]
         model_file.write_bytes(b"GGUF" + b"x" * 32)
+        # Instalação concluída = arquivo + model.json gravado na publicação.
+        (model_dir / "model.json").write_text(json.dumps({
+            "model_id": model_id, "filename": model_meta["filename"], "sha256": "a" * 64}), encoding="utf-8")
         jid = "duplicate-download-job"
         with mock.patch.multiple(ia_local, MODELS_DIR=root), \
              mock.patch.object(ia_local, "_assert_models_root_safe"), \
