@@ -1239,12 +1239,13 @@ export default function App() {
     try {
       for (const it of items) {
         if (!it.file) continue;
-        const saved = await jsonPost("/api/save", { url: it.file });
+        // O título vai junto para o arquivo ganhar um nome legível na pasta das músicas.
+        const meta = make(it, prepared.length + 1, items.length);
+        const saved = await jsonPost("/api/save", { url: it.file, title: meta.title || "" });
         if (!saved?.file) throw new Error(tx("errNoAudio"));
-        // Track the persisted file immediately: metadata construction can still
-        // throw before the item is appended to the prepared list.
+        // Track the persisted file immediately before the item is appended to the prepared list.
         downloadedFiles.push(saved.file);
-        prepared.push({ id: uid(), file: saved.file, createdAt: Date.now(), ...make(it, prepared.length + 1, items.length) });
+        prepared.push({ id: uid(), file: saved.file, createdAt: Date.now(), ...meta });
       }
       if (!prepared.length) throw new Error(tx("errNoAudio"));
       // Persist all generated versions in a single metadata transaction.
@@ -1261,7 +1262,7 @@ export default function App() {
   const separateInto = async (t, titles, phase, recovered = null) => {
     let pending = recovered;
     if (!pending) {
-      const { job: jid } = await jsonPost("/api/separate", { file: t.file });
+      const { job: jid } = await jsonPost("/api/separate", { file: t.file, title: t.title || "" });
       pending = {
         jobId: jid, track: t, titles,
         ids: { voz: uid(), instrumental: uid() },

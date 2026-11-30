@@ -128,7 +128,7 @@ O arquivo [Musica-Prompt-Mestre.txt](Musica-Prompt-Mestre.txt) tem um prompt pro
 
 Também é possível importar um arquivo GGUF já existente. A licença de modelos importados precisa ser conferida pelo próprio usuário.
 
-O runtime e os modelos são opcionais e ficam na pasta de dados do usuário, fora do repositório. A IA local usa a porta 8010 em `127.0.0.1`; o ACE-Step continua na porta 8001 e o servidor da interface em 8002.
+O runtime e os modelos são opcionais e ficam na biblioteca Social Nexus (`Runtimes\llama.cpp` e `LLM`), compartilhados com o Social Sound; sem biblioteca, ficam na pasta de dados do usuário. A IA local usa a porta 8011 em `127.0.0.1` (o Social Sound usa a 8010, então as duas podem ficar abertas juntas); o ACE-Step continua na porta 8001 e o servidor da interface em 8002.
 
 **Atenção:** o fluxo do compositor foi instalado e testado em Windows. Linux e macOS ainda precisam de validação prática completa. O pacote CUDA depende de drivers NVIDIA compatíveis e pode consumir muita VRAM; comece com poucas camadas na GPU ou use CPU. O compositor é opcional e não é necessário para usar as funções musicais principais.
 

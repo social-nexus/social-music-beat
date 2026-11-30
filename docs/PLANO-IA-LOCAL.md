@@ -62,7 +62,7 @@ As rotas de escrita devem validar caminhos e IDs contra o catálogo; nunca aceit
 - [x] Download e extração com validação de hash, limites de tamanho e proteção contra path traversal.
 - [x] Catálogo inicial Qwen3-4B GGUF Q4_K_M e Gemma 3 4B Instruct Q4_K_M, com verificação de hash LFS e aceite explícito dos termos Gemma.
 - [x] Importação manual de arquivos GGUF.
-- [x] Inicialização local em `127.0.0.1:8010`, desligamento e encerramento no fim do processo.
+- [x] Inicialização local em `127.0.0.1:8011` (o Social Sound usa a 8010), desligamento e encerramento no fim do processo.
 - [x] Endpoint de composição e primeira interface React.
 - [x] Testes unitários básicos e workflow CI para compilação Python e build da interface.
 - [ ] Teste real de download, ativação e geração no Windows.

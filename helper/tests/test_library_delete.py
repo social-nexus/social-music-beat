@@ -648,8 +648,8 @@ class LibraryDeleteTransactionTests(unittest.TestCase):
         second = server._persist_audio_content(b"second", "wav")
         first_name = Path(first).name
         second_name = Path(second).name
-        self.assertRegex(first_name, r"^\d+_[0-9a-f]{12}\.wav$")
-        self.assertRegex(second_name, r"^\d+_[0-9a-f]{12}\.wav$")
+        self.assertRegex(first_name, r"^Musica - \d{4}-\d{2}-\d{2} \d{2}-\d{2} \([0-9a-f]{6}\)\.wav$")
+        self.assertRegex(second_name, r"^Musica - \d{4}-\d{2}-\d{2} \d{2}-\d{2} \([0-9a-f]{6}\)\.wav$")
         self.assertNotEqual(first_name, second_name)
         self.assertTrue(server._AUDIO_FINAL_RE.fullmatch("1234567890_abcdef.wav"))
         self.assertTrue(server._AUDIO_FINAL_RE.fullmatch(first_name))
@@ -659,7 +659,8 @@ class LibraryDeleteTransactionTests(unittest.TestCase):
             with self.subTest(extension=extension):
                 result = server._persist_audio_content(b"audio", extension)
                 name = Path(result).name
-                self.assertRegex(name, r"^\d+_[0-9a-f]{12}\.(wav|flac|mp3)$")
+                # Sem título: "Musica - data (código).ext"; a extensão continua restrita.
+                self.assertRegex(name, r"^Musica - \d{4}-\d{2}-\d{2} \d{2}-\d{2} \([0-9a-f]{6}\)\.(wav|flac|mp3)$")
                 self.assertTrue((self.data / name).is_file())
 
     def test_audio_persist_publishes_complete_file(self):
@@ -1085,7 +1086,7 @@ class LibraryDeleteTransactionTests(unittest.TestCase):
                 result = asyncio.run(server.save_audio({"url": "https://untrusted.example/v1/audio?filename=sample.wav"}))
         factory.assert_called_once_with(timeout=300.0)
         request.assert_awaited_once_with(f"{server.ACE}/v1/audio?filename=sample.wav")
-        persist.assert_called_once_with(b"RIFF\x00\x00\x00\x00WAVEaudio", "wav")
+        persist.assert_called_once_with(b"RIFF\x00\x00\x00\x00WAVEaudio", "wav", "")
         self.assertEqual(result, {"file": "/musicas/test.wav"})
 
 

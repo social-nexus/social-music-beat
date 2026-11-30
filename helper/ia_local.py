@@ -63,7 +63,8 @@ JOBS: dict[str, dict] = {}
 PROCESS: subprocess.Popen | None = None
 ACTIVE_MODEL: str | None = None
 ACTIVE_VARIANT: str | None = None
-PORT = 8010
+# 8011: o Social Sound usa a 8010; portas diferentes deixam as duas IAs locais abertas ao mesmo tempo.
+PORT = 8011
 
 def data_root() -> Path:
     override = os.environ.get("SOCIAL_MUSIC_BEAT_DATA")

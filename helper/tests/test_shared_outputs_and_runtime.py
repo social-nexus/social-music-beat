@@ -121,5 +121,85 @@ class MusicFolderTests(unittest.TestCase):
         self.assertNotIn("download={`${t.title}.", app)
 
 
+
+class TitleNamesTests(unittest.TestCase):
+    """Músicas salvas com o título no nome (e as antigas renomeadas uma vez)."""
+
+    def setUp(self):
+        import threading
+        import server
+        self.server = server
+        self._tmp = tempfile.TemporaryDirectory(prefix="smb-nomes-")
+        self.data = Path(self._tmp.name).resolve()
+        self._saved = (server.DATA, server.LIB_FILE, server._lib_lock)
+        server.DATA, server.LIB_FILE, server._lib_lock = self.data, self.data / "biblioteca.json", threading.Lock()
+
+    def tearDown(self):
+        self.server.DATA, self.server.LIB_FILE, self.server._lib_lock = self._saved
+        self._tmp.cleanup()
+
+    def test_title_names_are_safe_readable_and_recognized(self):
+        s = self.server
+        base = s.title_base('Férias: parte 1/2? <final>', 0, "abcdef1234")
+        self.assertTrue(base.startswith("Férias parte 1 2 final - ") and base.endswith(" (abcdef)"))
+        self.assertTrue(s.title_base("CON", 0, "abcdef").startswith("Musica CON - "))
+        self.assertTrue(s.title_base("", 0, "abcdef").startswith("Musica - "))
+        self.assertLessEqual(len(s.title_base("x" * 500, 0, "abcdef")), 80 + 30)
+        voz = s.stem_file_name(base, "voz")
+        self.assertTrue(voz.endswith(" (abcdef) - voz.wav") and s._AUDIO_FINAL_RE.fullmatch(voz))
+        self.assertEqual(s.stem_base(voz, "voz"), s.stem_base(s.stem_file_name(base, "instrumental"), "instrumental"))
+        self.assertEqual(s.stem_file_name("1795887910_f818b7", "voz"), "1795887910_f818b7_voz.wav")
+        for ok in ("1795887910_f818b7_voz.wav", "1795887580_cb8e20.wav", base + ".mp3"):
+            self.assertTrue(s._AUDIO_FINAL_RE.fullmatch(ok), ok)
+        for bad in ("biblioteca.json", "minha musica.wav", "x (abcdef).exe", ".x (abcdef).wav.tmp"):
+            self.assertFalse(s._AUDIO_FINAL_RE.fullmatch(bad), bad)
+
+    def test_saved_audio_uses_the_song_title(self):
+        name = Path(self.server._persist_audio_content(b"RIFF", "wav", "Noite de Desejo")).name
+        self.assertTrue(name.startswith("Noite de Desejo - ") and name.endswith(".wav"))
+        self.assertTrue((self.data / name).is_file())
+
+    def test_separated_track_can_be_deleted(self):
+        name = self.server.stem_file_name(self.server.title_base("Canção", 0, "abcdef"), "voz")
+        (self.data / name).write_bytes(b"voz")
+        self.server.write_lib([{"id": "v1", "kind": "voz", "title": "Canção (voz)", "file": f"/musicas/{name}"}])
+        self.server.delete_track("v1")
+        self.assertFalse((self.data / name).exists())
+        self.assertEqual(self.server.read_lib(), [])
+        from fastapi import HTTPException
+        self.server.write_lib([{"id": "x", "title": "x", "file": "/musicas/sub/" + name}])
+        with self.assertRaises(HTTPException):
+            self.server.delete_track("x")  # subpasta continua proibida
+
+    def test_old_names_are_renamed_once_with_pairs_and_captions(self):
+        s = self.server
+        for f in ("1795887580_cb8e20.wav", "1795887910_f818b7_voz.wav", "1795887910_f818b7_instrumental.wav",
+                  "1795887580_cb8e20.srt", "outra.wav"):
+            (self.data / f).write_bytes(b"x")
+        s.write_lib([
+            {"id": "p", "kind": "song", "title": "Aventura na Cidade", "file": "/musicas/1795887580_cb8e20.wav"},
+            {"id": "v", "kind": "voz", "parent": "p", "title": "Aventura na Cidade (voz)", "file": "/musicas/1795887910_f818b7_voz.wav"},
+            {"id": "i", "kind": "instrumental", "parent": "p", "title": "Aventura na Cidade (instrumental)", "file": "/musicas/1795887910_f818b7_instrumental.wav"},
+            {"id": "d", "kind": "song", "title": "Repetida", "file": "/musicas/1795887580_cb8e20.wav"},
+            {"id": "o", "kind": "song", "title": "Importada", "file": "/musicas/outra.wav"},
+        ])
+        self.assertEqual(s.rename_legacy_tracks(), 3)
+        items = {i["id"]: Path(i["file"]).name for i in s.read_lib()}
+        self.assertTrue(items["p"].startswith("Aventura na Cidade - ") and items["p"].endswith(" (cb8e20).wav"))
+        self.assertEqual(items["d"], items["p"])  # duas entradas para o mesmo arquivo continuam juntas
+        self.assertTrue(items["v"].startswith("Aventura na Cidade - ") and items["v"].endswith(" (f818b7) - voz.wav"))
+        self.assertEqual(s.stem_base(items["v"], "voz"), s.stem_base(items["i"], "instrumental"))
+        self.assertEqual(items["o"], "outra.wav")  # nome fora do padrão antigo: não mexe
+        for name in items.values():
+            self.assertTrue((self.data / name).is_file(), name)
+        self.assertTrue((self.data / items["p"]).with_suffix(".srt").is_file())
+        self.assertEqual(s.rename_legacy_tracks(), 0)  # segunda vez: nada a fazer
+
+    def test_corrupt_library_is_never_renamed(self):
+        (self.data / "1795887580_cb8e20.wav").write_bytes(b"x")
+        (self.data / "biblioteca.json").write_text("[{}", encoding="utf-8")
+        self.assertEqual(self.server.rename_legacy_tracks(), 0)
+        self.assertTrue((self.data / "1795887580_cb8e20.wav").exists())
+
 if __name__ == "__main__":
     unittest.main()

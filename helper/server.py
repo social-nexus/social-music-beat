@@ -179,13 +179,54 @@ app.add_middleware(LocalRequestSecurityMiddleware)
 
 
 _STALE_STAGING_SECONDS = 24 * 60 * 60
+# Nomes gerados: antigo "1795887580_cb8e20.wav" / "..._voz.wav" e novo, legível,
+# "Título - 2026-11-30 14-05 (a1b2c3).wav" / "... (a1b2c3) - voz.wav".
+_NEW_BASE = r"[^/\\]+ \([0-9a-f]{6}\)"
 _SEPARATION_STAGING_RE = re.compile(
-    r"\.\d+_[0-9a-f]{6}_(?:voz|instrumental)\.[0-9a-f]{32}\.tmp\.wav"
+    r"\.(?:\d+_[0-9a-f]{6}_(?:voz|instrumental)|" + _NEW_BASE + r" - (?:voz|instrumental))\.[0-9a-f]{32}\.tmp\.wav"
 )
 _LIBRARY_STAGING_RE = re.compile(r"\.biblioteca\.json\.[0-9a-f]{32}\.tmp")
 _JOBS_STAGING_RE = re.compile(r"\.separation_jobs\.json\.[0-9a-f]{32}\.tmp")
-_AUDIO_STAGING_RE = re.compile(r"\.\d+_[0-9a-f]{6,32}\.[A-Za-z0-9]+\.[0-9a-f]{32}\.tmp")
-_AUDIO_FINAL_RE = re.compile(r"\d+_[0-9a-f]{6,32}\.(?:wav|flac|mp3)")
+_AUDIO_STAGING_RE = re.compile(r"\.(?:\d+_[0-9a-f]{6,32}|" + _NEW_BASE + r")\.[A-Za-z0-9]+\.[0-9a-f]{32}\.tmp")
+# Inclui as faixas separadas (voz/instrumental): antes o padrão as recusava e excluir uma
+# delas da biblioteca dava "nome de arquivo inválido".
+_AUDIO_FINAL_RE = re.compile(
+    r"(?:\d+_[0-9a-f]{6,32}(?:_(?:voz|instrumental))?|" + _NEW_BASE + r"(?: - (?:voz|instrumental))?)\.(?:wav|flac|mp3)"
+)
+_LEGACY_NAME_RE = re.compile(r"(?P<ts>\d+)_(?P<hex>[0-9a-f]{6,32})(?:_(?P<tag>voz|instrumental))?\.(?P<ext>wav|flac|mp3)")
+_WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+
+
+def title_base(title, when=None, token=None) -> str:
+    """Nome legível para os arquivos de uma música: "Título - 2026-11-30 14-05 (a1b2c3)".
+
+    Tira o que o Windows não aceita, limita o tamanho e acrescenta data e um código curto,
+    para que duas músicas com o mesmo título nunca se sobrescrevam.
+    """
+    import unicodedata
+    text = unicodedata.normalize("NFC", str(title or ""))
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", text)
+    text = re.sub(r"\s+", " ", text).strip(" .")[:80].strip(" .")
+    if not text or text.split(".")[0].upper() in _WINDOWS_RESERVED:
+        text = ("Musica " + text).strip()
+    stamp = time.strftime("%Y-%m-%d %H-%M", time.localtime(time.time() if when is None else when))
+    token = (token or uuid.uuid4().hex)[:6]
+    return f"{text} - {stamp} ({token})"
+
+
+def stem_file_name(base: str, tag: str) -> str:
+    """Faixa separada: novo formato "<base> - voz.wav"; o antigo usava "<base>_voz.wav"."""
+    return f"{base}_{tag}.wav" if re.fullmatch(r"\d+_[0-9a-f]{6}", base) else f"{base} - {tag}.wav"
+
+
+def stem_base(name: str, tag: str):
+    """Base comum de uma faixa separada (para conferir que voz e instrumental são do mesmo par)."""
+    for suffix in (f"_{tag}.wav", f" - {tag}.wav"):
+        if name.endswith(suffix):
+            base = name[: -len(suffix)]
+            if re.fullmatch(r"\d+_[0-9a-f]{6}", base) or re.fullmatch(_NEW_BASE, base):
+                return base
+    return None
 _DELETE_STAGING_RE = re.compile(r"\.(?P<name>.+)\.[0-9a-f]{32}\.deleting")
 _SEPARATION_BACKUP_RE = re.compile(r"\.(?P<name>.+)\.[0-9a-f]{32}\.backup")
 
@@ -283,6 +324,7 @@ def recover_separation_backups():
 def recover_stale_staging_files():
     recover_staged_deletions()
     recover_separation_backups()
+    rename_legacy_tracks()
     cleanup_stale_staging_files()
     cleanup_orphaned_audio_files()
 
@@ -303,6 +345,68 @@ from ai_providers import router as providers_router  # noqa: E402
 
 app.include_router(providers_router)
 _lib_lock = threading.Lock()
+
+
+def rename_legacy_tracks() -> int:
+    """Uma vez: troca os nomes antigos (1795887580_cb8e20.wav) pelo título da música.
+
+    Faixas separadas usam o título da música de origem e mantêm o par (mesma base).
+    Legendas .srt/.lrc com o mesmo nome vão junto. Nada é sobrescrito; se um arquivo não
+    puder ser renomeado, aquela faixa fica como está. Biblioteca ilegível: nada é feito.
+    """
+    with _lib_lock:
+        try:
+            items = read_lib()
+        except RuntimeError:
+            return 0
+        by_id = {item.get("id"): item for item in items}
+        mapping = {}
+        for item in items:
+            old = Path(str(item.get("file", ""))).name
+            match = _LEGACY_NAME_RE.fullmatch(old)
+            if not match or old in mapping or not (DATA / old).is_file():
+                continue
+            title = item.get("title") or ""
+            if match["tag"]:
+                parent = by_id.get(item.get("parent"))
+                title = (parent or {}).get("title") or re.sub(r"\s*\((?:voz|instrumental)\)\s*$", "", title, flags=re.I)
+            try:
+                when = int(match["ts"])
+            except ValueError:
+                when = None
+            base = title_base(title, when, match["hex"])
+            new = (stem_file_name(base, match["tag"]) if match["tag"] else f"{base}.{match['ext']}")
+            if (DATA / new).exists():
+                continue
+            try:
+                os.replace(DATA / old, DATA / new)
+            except OSError:
+                continue
+            mapping[old] = new
+            for ext in (".srt", ".lrc"):
+                side = (DATA / old).with_suffix(ext)
+                if side.is_file() and not (DATA / new).with_suffix(ext).exists():
+                    try:
+                        os.replace(side, (DATA / new).with_suffix(ext))
+                    except OSError:
+                        pass
+        if not mapping:
+            return 0
+        for item in items:
+            name = Path(str(item.get("file", ""))).name
+            if name in mapping:
+                item["file"] = f"/musicas/{mapping[name]}"
+        try:
+            write_lib(items)
+        except OSError:
+            # Sem o índice atualizado, desfaz as trocas para não deixar faixas sem arquivo.
+            for old, new in mapping.items():
+                try:
+                    os.replace(DATA / new, DATA / old)
+                except OSError:
+                    pass
+            return 0
+        return len(mapping)
 
 
 # ---------------------------------------------------------------- biblioteca
@@ -435,9 +539,12 @@ def delete_track(tid: str):
             raw_name = track.get("file")
             if raw_name in (None, ""):
                 continue
-            if (not isinstance(raw_name, str)
-                    or Path(raw_name).name != raw_name
-                    or not _AUDIO_FINAL_RE.fullmatch(raw_name)):
+            # A interface grava "/musicas/<arquivo>"; antes só o nome puro era aceito e toda
+            # exclusão feita pela tela era recusada. Subpastas continuam proibidas.
+            bare = raw_name.removeprefix("/musicas/") if isinstance(raw_name, str) else None
+            if (bare is None
+                    or Path(bare).name != bare
+                    or not _AUDIO_FINAL_RE.fullmatch(bare)):
                 raise HTTPException(
                     400,
                     "A faixa contém um nome de arquivo inválido; nenhum arquivo foi excluído."
@@ -624,7 +731,7 @@ def cleanup_unregistered_audio(payload: dict):
     return {"ok": True}
 
 
-def _persist_audio_content(content: bytes, extension: str) -> str:
+def _persist_audio_content(content: bytes, extension: str, title: str = "") -> str:
     """Write downloaded audio to a temporary file and atomically publish it."""
     # Keep published names within the formats accepted by the library and
     # cleanup endpoints; never let an unexpected extension create an orphan
@@ -632,7 +739,10 @@ def _persist_audio_content(content: bytes, extension: str) -> str:
     safe_ext = extension.casefold() if isinstance(extension, str) else "wav"
     if safe_ext not in {"wav", "flac", "mp3"}:
         safe_ext = "wav"
-    name = f"{int(time.time())}_{uuid.uuid4().hex[:12]}.{safe_ext}"
+    # Nome pelo título da música (legível na pasta); sem título, "Musica - data (código)".
+    name = f"{title_base(title)}.{safe_ext}"
+    while (DATA / name).exists():
+        name = f"{title_base(title)}.{safe_ext}"
     target = DATA / name
     staged = DATA / f".{name}.{uuid.uuid4().hex}.tmp"
     try:
@@ -672,7 +782,7 @@ async def save_audio(payload: dict):
     extension = sniff_ext(r.content)
     if extension is None:
         raise HTTPException(502, "O motor de áudio retornou um formato de áudio não reconhecido.")
-    return {"file": _persist_audio_content(r.content, extension)}
+    return {"file": _persist_audio_content(r.content, extension, str(payload.get("title") or "")[:200])}
 
 
 # ---------------------------------------------------------------- separação (Demucs)
@@ -764,14 +874,12 @@ def recover_separation_jobs():
                         valid_result = False
                         break
                     name = value.removeprefix("/musicas/")
-                    expected_suffix = f"_{key}.wav"
-                    if (not re.fullmatch(r"\d+_[0-9a-f]{6}" + re.escape(expected_suffix), name)
-                            or not (DATA / name).is_file()):
+                    if stem_base(name, key) is None or not (DATA / name).is_file():
                         valid_result = False
                         break
                     names[key] = name
                 if valid_result:
-                    valid_result = names["voz"].removesuffix("_voz.wav") == names["instrumental"].removesuffix("_instrumental.wav")
+                    valid_result = stem_base(names["voz"], "voz") == stem_base(names["instrumental"], "instrumental")
             if not valid_result:
                 task.update(
                     status="error",
@@ -884,9 +992,9 @@ def _stage_separation_outputs(stem, outputs, samplerate, write_audio):
     staged_paths, final_paths, result = [], [], {}
     try:
         for tag, tensor in outputs:
-            fname = f"{stem}_{tag}.wav"
+            fname = stem_file_name(stem, tag)
             final_path = DATA / fname
-            staged_path = DATA / f".{stem}_{tag}.{uuid.uuid4().hex}.tmp.wav"
+            staged_path = DATA / f".{fname[:-4]}.{uuid.uuid4().hex}.tmp.wav"
             # Track the path before writing because the writer may create a
             # partial file and then raise.
             staged_paths.append(staged_path)
@@ -951,13 +1059,13 @@ def _update_job(jid, **changes):
             _persist_jobs_locked()
 
 
-def run_separation(jid: str, src: Path):
+def run_separation(jid: str, src: Path, title: str = ""):
     try:
         # Demucs/model inference is serialized to prevent concurrent model use.
         _update_job(jid, msg="Na fila...")
         with _separation_job_lock:
             _update_job(jid, msg="Carregando o separador (na primeira vez baixa um arquivo pequeno)...")
-            stem = f"{int(time.time())}_{uuid.uuid4().hex[:6]}"
+            stem = title_base(title or src.stem)
             _update_job(jid, msg="Separando voz e instrumental. Pode levar alguns minutos...")
             result = separate_file(src, stem)
             _update_job(jid, status="done", result=result, finished_at=time.time())
@@ -994,7 +1102,7 @@ def separate(payload: dict):
             }
             _persist_jobs_locked()
     try:
-        worker = threading.Thread(target=run_separation, args=(jid, src), daemon=True)
+        worker = threading.Thread(target=run_separation, args=(jid, src, str(payload.get("title") or "")[:200]), daemon=True)
         worker.start()
     except Exception as exc:
         # Do not leave a phantom running job: it would block source deletion
