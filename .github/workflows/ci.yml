@@ -37,7 +37,7 @@ jobs:
       - name: Show platform and architecture
         run: python -c "import platform, sys; print(sys.platform, platform.machine(), sys.version)"
       - name: Install API test dependencies
-        run: python -m pip install fastapi httpx python-multipart keyring
+        run: python -m pip install fastapi httpx python-multipart keyring numpy soundfile
       - name: Validate Windows PowerShell installer scripts
         if: runner.os == 'Windows'
         shell: powershell
