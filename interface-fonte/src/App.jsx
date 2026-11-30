@@ -1192,10 +1192,13 @@ export default function App() {
   const [form, setForm] = useState({
     title: "", lyrics: "", style: "", instrumentalOnly: false, voiceKind: "auto",
     duration: 120, versions: 1, bpm: "", key: "", lang: "pt",
+    // Silêncio máximo (s) no início e no fim da música criada e da banda; lembrado entre usos.
+    maxSilence: (() => { try { const v = localStorage.getItem("socialMusicBeat.maxSilence"); return v === null ? 5 : Number(v); } catch { return 5; } })(),
   });
   const [showAdv, setShowAdv] = useState(false);
   const [styleCategory, setStyleCategory] = useState("Infantil");
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  useEffect(() => { try { localStorage.setItem("socialMusicBeat.maxSilence", String(form.maxSilence)); } catch {} }, [form.maxSilence]);
 
   useEffect(() => {
     http("/api/library").then(setTracks).catch(() => {});
@@ -1233,7 +1236,8 @@ export default function App() {
   };
 
   // Salva o que o motor gerou e cria as faixas na biblioteca
-  const saveItems = async (items, make) => {
+  // opts.maxSilence: só a música criada e a banda para a minha voz cortam o silêncio sobrando.
+  const saveItems = async (items, make, opts = {}) => {
     const prepared = [];
     const downloadedFiles = [];
     try {
@@ -1241,7 +1245,9 @@ export default function App() {
         if (!it.file) continue;
         // O título vai junto para o arquivo ganhar um nome legível na pasta das músicas.
         const meta = make(it, prepared.length + 1, items.length);
-        const saved = await jsonPost("/api/save", { url: it.file, title: meta.title || "" });
+        const body = { url: it.file, title: meta.title || "" };
+        if (opts.maxSilence !== undefined) body.max_silence = Number(opts.maxSilence) || 0;
+        const saved = await jsonPost("/api/save", body);
         if (!saved?.file) throw new Error(tx("errNoAudio"));
         // Track the persisted file immediately before the item is appended to the prepared list.
         downloadedFiles.push(saved.file);
@@ -1389,7 +1395,7 @@ export default function App() {
           key: m.keyscale || "",
           duration: m.duration ?? null,
         };
-      });
+      }, { maxSilence: form.maxSilence });
     });
   };
 
@@ -1435,7 +1441,7 @@ export default function App() {
       phase(uiLanguage === "en" ? "Saving audio..." : uiLanguage === "es" ? "Guardando audio..." : "Salvando áudio...");
       await saveItems(items, () => {
         return { kind: "banda", title: `${parent.title} - ${uiLanguage === "en" ? "with my voice" : uiLanguage === "es" ? "con mi voz" : "com a minha voz"}`, lyrics: parent.lyrics, language: parent.language || form.lang, style: params.prompt, bpm: params.bpm ?? parent.bpm, key: params.key_scale || parent.key, parent: parent.id };
-      });
+      }, { maxSilence: form.maxSilence });
       if (o.autoSep) {
         // pega a faixa recém-criada (a mais nova da biblioteca)
         const fresh = await http("/api/library");
@@ -1673,6 +1679,11 @@ export default function App() {
                       <option value={2}>{tx("versions2")}</option>
                     </select>
                   </div>
+                  <label className="block text-xs font-semibold text-zinc-300">{tx("maxSilence")}
+                    <input className={inputCls + " mt-1"} type="number" min={0} max={60} step={0.5} value={form.maxSilence}
+                      onChange={(e) => set("maxSilence", Math.max(0, Math.min(60, Number(e.target.value) || 0)))} />
+                    <span className="mt-1 block text-[11px] font-normal text-zinc-500">{tx("maxSilenceHint")}</span>
+                  </label>
                 </div>
               )}
 

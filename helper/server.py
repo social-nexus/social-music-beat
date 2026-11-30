@@ -325,6 +325,8 @@ def recover_stale_staging_files():
     recover_staged_deletions()
     recover_separation_backups()
     rename_legacy_tracks()
+    # Músicas antigas com silêncio longo: corrigidas uma vez, em segundo plano.
+    threading.Thread(target=fix_existing_silence, name="silencio-antigas", daemon=True).start()
     cleanup_stale_staging_files()
     cleanup_orphaned_audio_files()
 
@@ -407,6 +409,75 @@ def rename_legacy_tracks() -> int:
                     pass
             return 0
         return len(mapping)
+
+
+ORIGINALS_DIR_NAME = "originais-antes-do-corte"
+
+
+def _is_generated_music(item: dict) -> bool:
+    """Música criada (com voz ou só instrumental) ou banda para a minha voz; nunca faixas separadas."""
+    kind = item.get("kind")
+    return kind in ("song", "banda") or (kind == "instrumental" and not item.get("parent"))
+
+
+def fix_existing_silence(max_seconds: float = 5.0) -> int:
+    """Uma vez por faixa: limita o silêncio das músicas e bandas que já estão na biblioteca.
+
+    O original vai para MUSICAS/originais-antes-do-corte/ antes da troca. Faixas com legenda
+    (.srt/.lrc) ficam como estão, para a legenda não sair do tempo. Cada faixa tratada recebe
+    "silencioVerificado" na biblioteca, então nada é feito de novo. Devolve quantas foram cortadas.
+    """
+    import shutil
+    import silencio
+    try:
+        with _lib_lock:
+            pending = [dict(item) for item in read_lib()
+                       if _is_generated_music(item) and not item.get("silencioVerificado")]
+    except RuntimeError:
+        return 0  # biblioteca ilegível: não mexe em nada
+    done, cut = {}, 0
+    for item in pending:
+        name = Path(str(item.get("file", ""))).name
+        source = DATA / name
+        if not name or name in done or not source.is_file() or source.is_symlink():
+            continue
+        if source.with_suffix(".srt").exists() or source.with_suffix(".lrc").exists():
+            done[name] = False
+            continue
+        try:
+            content = source.read_bytes()
+            trimmed, seconds = silencio.trim_bytes(content, source.suffix.lstrip("."), max_seconds)
+            if seconds > 0:
+                originals = DATA / ORIGINALS_DIR_NAME
+                originals.mkdir(exist_ok=True)
+                backup = originals / name
+                if not backup.exists():
+                    shutil.copy2(source, backup)
+                staged = DATA / f".{name}.{uuid.uuid4().hex}.tmp"
+                try:
+                    staged.write_bytes(trimmed)
+                    with _lib_lock:
+                        if not source.is_file():  # excluída enquanto era corrigida: não recria
+                            continue
+                        os.replace(staged, source)
+                finally:
+                    staged.unlink(missing_ok=True)
+                cut += 1
+            done[name] = True
+        except OSError:
+            continue  # tenta de novo na próxima abertura
+    if not done:
+        return cut
+    try:
+        with _lib_lock:
+            items = read_lib()
+            for entry in items:
+                if Path(str(entry.get("file", ""))).name in done and _is_generated_music(entry):
+                    entry["silencioVerificado"] = True
+            write_lib(items)
+    except (RuntimeError, OSError):
+        pass
+    return cut
 
 
 # ---------------------------------------------------------------- biblioteca
@@ -731,7 +802,7 @@ def cleanup_unregistered_audio(payload: dict):
     return {"ok": True}
 
 
-def _persist_audio_content(content: bytes, extension: str, title: str = "") -> str:
+def _persist_audio_content(content: bytes, extension: str, title: str = "", max_silence=None) -> str:
     """Write downloaded audio to a temporary file and atomically publish it."""
     # Keep published names within the formats accepted by the library and
     # cleanup endpoints; never let an unexpected extension create an orphan
@@ -739,6 +810,10 @@ def _persist_audio_content(content: bytes, extension: str, title: str = "") -> s
     safe_ext = extension.casefold() if isinstance(extension, str) else "wav"
     if safe_ext not in {"wav", "flac", "mp3"}:
         safe_ext = "wav"
+    # Música gerada ou banda: no máximo `max_silence` segundos de silêncio no início e no fim.
+    if max_silence:
+        import silencio
+        content, _cut = silencio.trim_bytes(content, safe_ext, max_silence)
     # Nome pelo título da música (legível na pasta); sem título, "Musica - data (código)".
     name = f"{title_base(title)}.{safe_ext}"
     while (DATA / name).exists():
@@ -782,7 +857,12 @@ async def save_audio(payload: dict):
     extension = sniff_ext(r.content)
     if extension is None:
         raise HTTPException(502, "O motor de áudio retornou um formato de áudio não reconhecido.")
-    return {"file": _persist_audio_content(r.content, extension, str(payload.get("title") or "")[:200])}
+    # max_silence só vem da criação de música e da banda para a minha voz (Opções avançadas).
+    max_silence = None
+    if "max_silence" in payload:
+        import silencio
+        max_silence = silencio.limit_seconds(payload.get("max_silence"))
+    return {"file": _persist_audio_content(r.content, extension, str(payload.get("title") or "")[:200], max_silence)}
 
 
 # ---------------------------------------------------------------- separação (Demucs)

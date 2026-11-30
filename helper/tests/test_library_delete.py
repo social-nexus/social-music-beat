@@ -1086,7 +1086,7 @@ class LibraryDeleteTransactionTests(unittest.TestCase):
                 result = asyncio.run(server.save_audio({"url": "https://untrusted.example/v1/audio?filename=sample.wav"}))
         factory.assert_called_once_with(timeout=300.0)
         request.assert_awaited_once_with(f"{server.ACE}/v1/audio?filename=sample.wav")
-        persist.assert_called_once_with(b"RIFF\x00\x00\x00\x00WAVEaudio", "wav", "")
+        persist.assert_called_once_with(b"RIFF\x00\x00\x00\x00WAVEaudio", "wav", "", None)  # sem limite: não corta
         self.assertEqual(result, {"file": "/musicas/test.wav"})
 
 
