@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { uiText } from "./i18n";
+import { lyricsTooLong, styleWithoutBpm } from "./letra";
 import {
   AlertTriangle, Download, FileText, HelpCircle, Loader2, Mic, Music, Pause, Play, Scissors, Sparkles, Trash2, X,
 } from "lucide-react";
@@ -1356,11 +1357,14 @@ export default function App() {
   // -------- 1) criar a música
   const createSong = () => {
     const title = form.title.trim() || (uiLanguage === "en" ? "My song" : uiLanguage === "es" ? "Mi canción" : "Minha música");
+    // Letra longa demais para a duração: o ACE-Step pula ou atropela linhas. Avisa antes de gastar a geração.
+    if (!form.instrumentalOnly && lyricsTooLong(form.lyrics, form.duration).tooLong && !window.confirm(tx("lyricsTooLongConfirm"))) return;
     return runJob(title, async (phase) => {
       if (!form.instrumentalOnly && !form.lyrics.trim()) throw new Error(tx("errLyricsRequiredCreate"));
       if (!form.style.trim()) throw new Error(tx("errStyleRequiredCreate"));
       const voice = form.instrumentalOnly ? "" : form.voiceKind === "female" ? "female vocals" : form.voiceKind === "male" ? "male vocals" : "";
-      const caption = [form.style.trim(), voice].filter(Boolean).join(", ");
+      // Com o campo BPM preenchido, o "NNN BPM" dos modelos de estilo sai para não mandar dois andamentos.
+      const caption = [form.bpm ? styleWithoutBpm(form.style) : form.style.trim(), voice].filter(Boolean).join(", ");
       const params = {
         prompt: caption,
         lyrics: form.instrumentalOnly ? "[Instrumental]" : form.lyrics.trim(),
@@ -1415,7 +1419,7 @@ export default function App() {
       const { blob, seconds } = await toWavBlob(o.file, 600, uiLanguage);
       if (seconds < 10) throw new Error(uiLanguage === "en" ? "Your voice recording must be at least 10 seconds long." : uiLanguage === "es" ? "La grabación de tu voz debe durar al menos 10 segundos." : "O áudio da sua voz precisa ter pelo menos 10 segundos.");
       const params = {
-        prompt: o.style.trim() || parent.style || "band accompaniment",
+        prompt: (o.bpm ? styleWithoutBpm(o.style) : o.style.trim()) || parent.style || "band accompaniment",
         lyrics: parent.lyrics || "",
         task_type: "complete",
         track_classes: o.instruments,
@@ -1595,6 +1599,15 @@ export default function App() {
                     onChange={(e) => set("lyrics", e.target.value)}
                   />
                   <p className="mt-1 text-[11px] text-zinc-500">{tx("lyricsHint")}</p>
+                  {(() => {
+                    const fit = lyricsTooLong(form.lyrics, form.duration);
+                    return fit.tooLong && (
+                      <p className="mt-1 flex gap-1 text-[11px] font-semibold text-amber-400">
+                        <AlertTriangle size={13} className="shrink-0" />
+                        {tx("lyricsTooLong").replace("{lines}", fit.lines).replace("{max}", fit.max).replace("{seconds}", form.duration)}
+                      </p>
+                    );
+                  })()}
                 </div>
               )}
 

@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run test:i18n && npm run test:timers && vite build",
+    "build": "npm run test:i18n && npm run test:timers && npm run test:letra && vite build",
     "test:i18n": "node tests/i18n.test.js",
-    "test:timers": "node tests/timers.test.js"
+    "test:timers": "node tests/timers.test.js",
+    "test:letra": "node tests/letra.test.js"
   },
   "dependencies": {
     "lucide-react": "^0.462.0",

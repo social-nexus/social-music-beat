@@ -1399,6 +1399,16 @@ def _lyrics_header(language: str) -> str:
     except KeyError:
         raise ValueError("Idioma de composição não suportado.")
 
+def lyric_line_budget(duration: int) -> int:
+    """Linhas cantadas que cabem na duração sem o ACE-Step pular ou atropelar a letra.
+
+    Desconta introdução, pausas instrumentais e final (cerca de 17%, entre 15 e 45 s) e conta
+    uns 6 s por linha cantada, para baixo. Ex.: 120 s -> 16 linhas, 180 s -> 24, 300 s -> 42.
+    """
+    sung = duration - min(45, max(15, duration * 0.17))
+    return max(6, min(45, int(sung // 6)))
+
+
 @router.post("/generate-lyrics")
 async def generate_lyrics(payload: dict, request: Request):
     _guard_local_request(request)
@@ -1460,10 +1470,14 @@ async def generate_lyrics(payload: dict, request: Request):
                    "Se a gravação for da parte que falta, use as palavras fornecidas como núcleo e complete somente o necessário. ")
     header = _lyrics_header(language)
     if mode == "full":
-        target_lines = max(8, min(80, round(duration / 4)))
+        target_lines = lyric_line_budget(duration)
+        structure = ("[Verse 1], [Chorus], [Verse 2], [Chorus], [Bridge], [Chorus], [Outro]" if duration < 240 else
+                     "[Verse 1], [Chorus], [Verse 2], [Chorus], [Bridge], [Verse 3], [Chorus], [Outro]")
         instructions = (
             f"Crie uma música original do zero. Tema: {theme}. {common}Duração aproximada: {duration} segundos. "
-            f"Use aproximadamente {target_lines} linhas cantadas. Cada verso deve ter métrica regular e fácil de cantar, "
+            f"Use NO MÁXIMO {target_lines} linhas cantadas no total, contando cada repetição do refrão; letra longa demais "
+            "faz o motor de música pular ou atropelar linhas. Cada linha com no máximo 10 sílabas. "
+            f"Estrutura sugerida: {structure}; o Outro com no máximo 2 linhas. Cada verso deve ter métrica regular e fácil de cantar, "
             "com linhas curtas, naturais e rimas consistentes. O refrão deve ser curto, marcante e repetido exatamente "
             "igual quando voltar. Cada linha deve caber em um fôlego. Não use parênteses, emojis ou nomes de artistas. "
             + header + "[Verse 1]\n...\n[Chorus]\n...\nNão escreva comentários antes ou depois do formato."
