@@ -34,7 +34,9 @@ class ManagerFileTests(unittest.TestCase):
 class StorageManagerTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(prefix="smb-storage-")
-        self.tmp = Path(self._tmp.name)
+        # Caminho completo: no GitHub Actions o TEMP do Windows vem com nome curto (RUNNER~1)
+        # e o gerenciador grava o nome longo, o que quebrava a comparação de texto.
+        self.tmp = Path(self._tmp.name).resolve()
         self.local = self.tmp / "LocalAppData"
         self.profile = self.tmp / "Profile"
         self.local.mkdir()
