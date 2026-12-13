@@ -1,6 +1,6 @@
 # Social Music Beat
 
-> **Desenvolvimento da versão 3.1.0:** branch [`release/3.1.0`](https://github.com/social-nexus/social-music-beat/tree/release/3.1.0), baseada na tag estável [`v3.0.0`](https://github.com/social-nexus/social-music-beat/tree/v3.0.0). Esta branch ainda está em desenvolvimento e não representa uma release pronta para uso.
+> **Versão 3.1.0:** versão estável atual, publicada na tag [`v3.1.0`](https://github.com/social-nexus/social-music-beat/tree/v3.1.0). Veja as novidades no [CHANGELOG](CHANGELOG.md).
 
 
 > ⚠️ **ATENÇÃO: LEIA ANTES DE CRIAR E PUBLICAR MÚSICAS COM IA**
@@ -165,7 +165,7 @@ O build já grava o resultado em `helper\web`.
 
 ## Compositor de letras com IA local
 
-A branch de desenvolvimento inclui um compositor opcional com modelos de linguagem executados localmente. O runtime llama.cpp é baixado de releases oficiais fixados por versão e SHA-256; não é necessário instalar Ollama ou outro gerenciador externo; o catálogo inicial oferece Qwen3-4B GGUF Q4_K_M (Apache 2.0) e Gemma 3 4B Instruct Q4_K_M (Gemma Terms of Use, com aceite explícito no aplicativo). Também é possível importar arquivos GGUF que o usuário já possua.
+O Social Music Beat inclui um compositor opcional com modelos de linguagem executados localmente. O runtime llama.cpp é baixado de releases oficiais fixados por versão e SHA-256; não é necessário instalar Ollama ou outro gerenciador externo; o catálogo inicial oferece Qwen3-4B GGUF Q4_K_M (Apache 2.0) e Gemma 3 4B Instruct Q4_K_M (Gemma Terms of Use, com aceite explícito no aplicativo). Também é possível importar arquivos GGUF que o usuário já possua.
 
 A ferramenta continua funcionando sem baixar o runtime ou modelos de texto, e a geração musical continua usando o ACE-Step. O motor local escuta somente em 127.0.0.1.
 
@@ -173,7 +173,7 @@ A ferramenta continua funcionando sem baixar o runtime ou modelos de texto, e a 
 - Avisos de terceiros: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 - Licenças dos modelos: [MODEL_LICENSES.md](MODEL_LICENSES.md)
 
-**Estado:** recurso opcional disponível nesta versão de desenvolvimento. O runtime e os modelos são baixados sob demanda; confira as licenças e os termos antes de usar.
+**Estado:** recurso opcional disponível a partir da versão 3.0.0. O runtime e os modelos são baixados sob demanda; confira as licenças e os termos antes de usar.
 
 ## Projeto relacionado
 

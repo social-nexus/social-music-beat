@@ -1,6 +1,6 @@
 # Histórico de alterações
 
-## [3.1.0]
+## [3.1.0] — 2026-12-13
 - Criar música usa o planejador do ACE-Step (5Hz LM, `thinking`) sempre que o motor o carregou; sem ele, repete o pedido sem planejador e avisa na faixa como ligá-lo. O planejador organiza a letra no tempo e o motor pula bem menos linhas.
 - Nova opção "Introdução máxima" (padrão 10 s): depois de criar, a voz é separada (Demucs), o Whisper acha a primeira linha da letra (vocalizes não contam) e a introdução que passar do limite é cortada com fade-in. A letra também leva `[Intro - short]` e o estilo "short intro" como dica.
 - Nova opção "Conferir se a letra foi toda cantada": a faixa mostra quantas e quais linhas o motor não cantou, para criar de novo quando fizer falta. Falhar na conferência nunca perde a música.
@@ -80,14 +80,13 @@
 - Cronômetro das operações de áudio visível também em dispositivos móveis e ao navegar entre abas; o tempo final permanece na tela após a conclusão.
 - Versão do pacote da interface atualizada para `3.1.0`.
 
-### Em andamento
+### Revisões finais
 - Tradução de status da separação Demucs (fila, carregamento e execução) para PT-BR, EN e ES.
 - Revisão dos fluxos de áudio: fases de separação/salvamento e nomes de faixas derivadas localizados para PT-BR, inglês e espanhol.
 - Revisão final de textos dinâmicos vindos do backend/provedores, acessibilidade e extração dos catálogos de idioma para arquivos próprios.
 - Revisão e testes multilíngues dos prompts Qwen/Gemma e dos parâmetros de idioma vocal do ACE-Step.
-- Testes automatizados e validação de geração real antes da publicação.
+- Testes automatizados e validação de geração real no Windows.
 
-> Esta versão ainda não está pronta para distribuição. Acompanhe o plano em [docs/PLANO-VERSAO-3.1.0.md](docs/PLANO-VERSAO-3.1.0.md).
 
 
 As versões e datas abaixo descrevem a evolução do projeto. Consulte também o README, os avisos de terceiros e as licenças dos modelos antes de instalar ou usar componentes opcionais.
