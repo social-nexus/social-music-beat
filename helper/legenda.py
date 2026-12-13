@@ -357,14 +357,15 @@ def whisper_instalado() -> bool:
     return find_spec("faster_whisper") is not None
 
 
-def ouvir_palavras(caminho: str, modelo: str):
+def ouvir_palavras(caminho: str, modelo: str, idioma: str | None = "pt", beam_size: int = 1, **opcoes):
     from faster_whisper import WhisperModel
 
     with _whisper_lock:
         if modelo not in _whisper:
             _whisper[modelo] = WhisperModel(modelo, device="cpu", compute_type="int8")
     segs, _ = _whisper[modelo].transcribe(
-        caminho, language="pt", word_timestamps=True, beam_size=1, condition_on_previous_text=False
+        caminho, language=idioma, word_timestamps=True, beam_size=beam_size, condition_on_previous_text=False,
+        **opcoes,
     )
     return [(w.word, w.start, w.end) for s in segs for w in (s.words or [])]
 

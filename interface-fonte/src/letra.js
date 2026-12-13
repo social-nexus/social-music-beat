@@ -33,3 +33,25 @@ export function styleWithoutBpm(style) {
     .filter((part) => part && !/^\d{2,3}\s*bpm$/i.test(part))
     .join(", ");
 }
+
+// Introdução curta pedida em "Introdução máxima": avisa o motor pela letra ([Intro - short] no começo,
+// se a letra ainda não abre com uma marcação de introdução) e pelo estilo ("short intro").
+// É só uma dica; o corte de verdade acontece depois de gerar (helper/revisao.py).
+export function withShortIntro(lyrics, caption, maxIntro) {
+  const limit = Number(maxIntro);
+  const text = String(lyrics || "").trim();
+  if (!(limit > 0) || limit > 15 || !text) return { lyrics: text, caption };
+  const opensWithIntro = /^\[\s*intro\b/i.test(text);
+  const hasHint = /\bshort intro\b/i.test(caption || "");
+  return {
+    lyrics: opensWithIntro ? text : `[Intro - short]\n${text}`,
+    caption: hasHint ? caption : [caption, "short intro"].filter(Boolean).join(", "),
+  };
+}
+
+// Estrutura escolhida no Compositor IA: quantas vezes cada parte aparece e quantas linhas ela tem.
+export const STRUCTURE_DEFAULT = { verses: 2, verse_lines: 4, choruses: 2, chorus_lines: 4, bridges: 0, bridge_lines: 4 };
+
+export function structureLineCount(s) {
+  return [["verses", "verse_lines"], ["choruses", "chorus_lines"], ["bridges", "bridge_lines"]].reduce((sum, [count, lines]) => sum + (Number(s[count]) || 0) * (Number(s[lines]) || 0), 0);
+}

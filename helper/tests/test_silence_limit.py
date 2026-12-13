@@ -115,7 +115,7 @@ class LibraryTests(unittest.TestCase):
 
     def test_interface_sends_limit_only_for_created_song_and_band(self):
         app = (ROOT / "interface-fonte" / "src" / "App.jsx").read_text(encoding="utf-8")
-        self.assertEqual(app.count("{ maxSilence: form.maxSilence }"), 2)
+        self.assertEqual(app.count("{ maxSilence: form.maxSilence"), 2)
         self.assertIn('if (opts.maxSilence !== undefined) body.max_silence = Number(opts.maxSilence) || 0;', app)
         self.assertIn('tx("maxSilence")', app)
 

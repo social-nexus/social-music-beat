@@ -23,3 +23,16 @@ assert.equal(styleWithoutBpm("lofi, 80bpm"), "lofi");
 assert.equal(styleWithoutBpm("BPM-driven house"), "BPM-driven house");
 
 console.log("letra.test.js: ok");
+
+// Introdução curta: dica na letra e no estilo, sem duplicar e sem mexer quando está desligada.
+import { withShortIntro } from "../src/letra.js";
+assert.deepEqual(withShortIntro("[Verse 1]\nOi", "Pop", 10), { lyrics: "[Intro - short]\n[Verse 1]\nOi", caption: "Pop, short intro" });
+assert.deepEqual(withShortIntro("[Intro]\nOi", "Pop, short intro", 10), { lyrics: "[Intro]\nOi", caption: "Pop, short intro" });
+assert.deepEqual(withShortIntro("[Verse 1]\nOi", "Pop", 0), { lyrics: "[Verse 1]\nOi", caption: "Pop" });
+assert.deepEqual(withShortIntro("[Verse 1]\nOi", "Pop", 30), { lyrics: "[Verse 1]\nOi", caption: "Pop" });
+console.log("letra.test.js (introdução): ok");
+
+import { structureLineCount, STRUCTURE_DEFAULT } from "../src/letra.js";
+assert.equal(structureLineCount(STRUCTURE_DEFAULT), 16);
+assert.equal(structureLineCount({ ...STRUCTURE_DEFAULT, choruses: 3, bridges: 1 }), 24);
+assert.equal(structureLineCount({ verses: 1, verse_lines: 4, choruses: 0, chorus_lines: 6, bridges: 0, bridge_lines: 4 }), 4);

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { uiText } from "./i18n";
-import { lyricsTooLong, styleWithoutBpm } from "./letra";
+import { lyricLineBudget, lyricsTooLong, structureLineCount, styleWithoutBpm, withShortIntro, STRUCTURE_DEFAULT } from "./letra";
 import {
   AlertTriangle, Download, FileText, HelpCircle, Loader2, Mic, Music, Pause, Play, Scissors, Sparkles, Trash2, X,
 } from "lucide-react";
@@ -220,8 +220,58 @@ async function waitResult(id, uiLanguage = "pt") {
     const item = res?.data?.[0];
     if (!item) continue;
     if (item.status === 1) return JSON.parse(item.result);
-    if (item.status === 2) throw new Error(uiText(uiLanguage, "errAceFailure"));
+    if (item.status === 2) {
+      const error = new Error(uiText(uiLanguage, "errAceFailure"));
+      // A tarefa chegou ao motor e falhou lá (não é falha de rede): quem chamou pode tentar de outro jeito.
+      error.aceFailed = true;
+      throw error;
+    }
     if (item.status !== 0) throw new Error(uiText(uiLanguage, "errUnexpectedTaskStatus"));
+  }
+}
+
+// O planejador do ACE-Step (5Hz LM, "thinking") organiza a letra no tempo antes de gerar o áudio e
+// faz o motor pular bem menos linhas. Ele só existe se o ACE-Step o carregou ao ligar (placas com
+// mais de 6 GB, ou ACESTEP_INIT_LLM=true). Sem ele a tarefa falha na hora ("5Hz LM init failed"), mas
+// a resposta do ACE-Step não traz o motivo. Então: se a tarefa com planejador falhar no motor, repete
+// uma vez sem ele; se aí der certo, o planejador não existe e o programa nem tenta mais até a página
+// ser recarregada. Falha ao enviar (motor desligado, rede) não é repetida.
+let acePlannerMissing = false;
+
+async function generateWithPlanner(params, uiLanguage, phase, labels) {
+  const run = async (thinking) => {
+    phase(labels.send);
+    const id = await submitTask({ ...params, thinking }, undefined, uiLanguage);
+    phase(labels.create);
+    return waitResult(id, uiLanguage);
+  };
+  if (!acePlannerMissing) {
+    try {
+      return { items: await run(true), planner: true };
+    } catch (e) {
+      if (!e?.aceFailed) throw e;
+    }
+  }
+  const items = await run(false);
+  acePlannerMissing = true;
+  return { items, planner: false };
+}
+
+// Depois de salvar a música criada: separa a voz, acha onde a letra começa (corta a introdução
+// longa) e confere quais linhas foram cantadas. Falhar aqui nunca perde a música.
+async function reviewSong(file, lyrics, language, maxIntro, checkLyrics, phase, tx) {
+  if (!(Number(maxIntro) > 0) && !checkLyrics) return null;
+  try {
+    const { job } = await jsonPost("/api/review", { file, lyrics, language, max_intro: Number(maxIntro) || 0, check_lyrics: !!checkLyrics });
+    for (;;) {
+      await sleep(2000);
+      const s = await http(`/api/review/${job}`);
+      if (s.status === "done") return s.result || null;
+      if (s.status === "error") return { error: true };
+      phase(s.step === "trim" ? tx("phaseReviewTrim") : s.step === "listen" ? tx("phaseReviewListen") : tx("phaseReviewVoice"));
+    }
+  } catch {
+    return { error: true };
   }
 }
 
@@ -285,7 +335,39 @@ function Seg({ value, onChange, options }) {
   );
 }
 
-const inputCls = "w-full rounded-xl bg-zinc-900/70 border border-white/10 px-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-pink-500/60";
+// Resultado da conferência da música criada, no cartão da faixa.
+function ReviewNote({ review, planner, tx }) {
+  if (!review) return null;
+  if (review.error || review.skipped) {
+    const text = review.skipped === "no-whisper" ? tx("reviewNoWhisper") : review.error ? tx("reviewFailed") : "";
+    return text ? <div className="mt-1 text-[11px] text-zinc-500">{text}</div> : null;
+  }
+  const missing = Array.isArray(review.missing) ? review.missing : [];
+  const intro = review.introCut > 0 && Number.isFinite(review.intro)
+    ? tx("reviewIntroCut").replace("{before}", Math.round(review.intro)).replace("{after}", Math.round(review.intro - review.introCut))
+    : "";
+  return (
+    <div className="mt-1 space-y-0.5 text-[11px]">
+      {intro && <div className="text-sky-300/80">{intro}</div>}
+      {review.lines > 0 && missing.length === 0 && <div className="text-emerald-300/80">{tx("reviewAllSung")}</div>}
+      {missing.length > 0 && (
+        <details className="text-amber-300">
+          <summary className="flex cursor-pointer items-center gap-1 font-semibold">
+            <AlertTriangle size={12} className="shrink-0" />
+            {tx("reviewMissing").replace("{n}", missing.length).replace("{total}", review.lines)}
+          </summary>
+          <div className="mt-1 text-zinc-400">{tx("reviewMissingTitle")}</div>
+          <ul className="ml-4 list-disc text-zinc-300">
+            {missing.map((line, i) => <li key={i} className="whitespace-normal">{line}</li>)}
+          </ul>
+          {planner === false && <div className="mt-1 text-zinc-500">{tx("reviewPlannerTip")}</div>}
+        </details>
+      )}
+    </div>
+  );
+}
+
+const inputCls ="w-full rounded-xl bg-zinc-900/70 border border-white/10 px-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-pink-500/60";
 
 function VoiceModal({ track, onClose, onGo, language = "pt" }) {
   const tx = (key) => uiText(language, key);
@@ -701,6 +783,16 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
   const [voice, setVoice] = useState("indiferente");
   const [duration, setDuration] = useState(120);
   const [language, setLanguage] = useState("português do Brasil");
+  // Estrutura escolhida (quantas partes e linhas por parte); desligada, a IA decide pela duração.
+  const [structureOn, setStructureOn] = useState(() => { try { return localStorage.getItem("socialMusicBeat.structureOn") === "1"; } catch { return false; } });
+  const [structure, setStructure] = useState(() => {
+    try { return { ...STRUCTURE_DEFAULT, ...JSON.parse(localStorage.getItem("socialMusicBeat.structure") || "{}") }; } catch { return { ...STRUCTURE_DEFAULT }; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("socialMusicBeat.structureOn", structureOn ? "1" : "0"); localStorage.setItem("socialMusicBeat.structure", JSON.stringify(structure)); } catch { /* armazenamento indisponível */ }
+  }, [structureOn, structure]);
+  const structureLines = structureLineCount(structure);
+  const structureBudget = lyricLineBudget(duration);
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -945,7 +1037,7 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
     if (compositionMode === "full" && !theme.trim()) { setError(tx("errThemeRequired")); return; }
     setBusy(true); setOperationStartedAt(Date.now()); setOperationTick(0); setError(""); setMessage(provider === "local" ? tx("msgComposeLocal") : tx("msgComposeProvider")); setResult("");
     try {
-      const r = await jsonPost("/api/ai/generate-lyrics", { mode: compositionMode, provider, provider_model: providerModel, source_lyrics: sourceLyrics, theme, genre, mood, voice, duration, language, melody_reference: melodyAnalysis?.summary || "", melody_role: melodyRole, melody_words: melodyWords });
+      const r = await jsonPost("/api/ai/generate-lyrics", { mode: compositionMode, provider, provider_model: providerModel, source_lyrics: sourceLyrics, theme, genre, mood, voice, duration, language, melody_reference: melodyAnalysis?.summary || "", melody_role: melodyRole, melody_words: melodyWords, structure: compositionMode === "full" && structureOn ? structure : null });
       setResult(r.lyrics);
       const labels = { full: tx("msgFullCreated"), continue: tx("msgContinueCreated"), chorus: tx("msgChorusCreated") };
       setMessage((labels[compositionMode] || tx("msgCompositionDone")) + " " + tx("msgWithModel") + " " + r.model + ".");
@@ -1152,6 +1244,34 @@ function CompositorPanel({ onUseLyrics, uiLanguage = "pt" }) {
           <label className="text-xs font-semibold text-zinc-300">{panelLanguageLabel}<select className={inputCls+" mt-1"} value={language} onChange={(e)=>setLanguage(e.target.value)}><option value="português do Brasil">{uiLanguage==="en"?"Brazilian Portuguese":uiLanguage==="es"?"Portugués de Brasil":"Português do Brasil"}</option><option value="inglês">{uiLanguage==="en"?"English":uiLanguage==="es"?"Inglés":"Inglês"}</option><option value="espanhol">{uiLanguage==="en"?"Spanish":uiLanguage==="es"?"Español":"Espanhol"}</option></select></label>
           {compositionMode!=="chorus"&&<label className="text-xs font-semibold text-zinc-300">{tx("approxDuration")}<select className={inputCls+" mt-1"} value={duration} onChange={(e)=>setDuration(Number(e.target.value))}><option value={60}>{tx("oneMinute")}</option><option value={90}>{tx("oneHalf")}</option><option value={120}>{tx("twoMinutes")}</option><option value={150}>{tx("twoHalf")}</option><option value={180}>{tx("threeMinutes")}</option><option value={240}>{tx("fourMinutes")}</option><option value={300}>{tx("fiveMinutes")}</option></select></label>}
         </div>
+        {compositionMode==="full"&&<div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
+          <label className="flex items-start gap-2 text-sm font-bold text-white">
+            <input type="checkbox" className="mt-1" checked={structureOn} onChange={(e)=>setStructureOn(e.target.checked)}/>
+            <span>{tx("structureChoose")}<span className="mt-0.5 block text-[11px] font-normal leading-relaxed text-zinc-400">{tx("structureChooseHint")}</span></span>
+          </label>
+          {structureOn&&<>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[["verses","verse_lines",1,4,tx("structureVerses")],["choruses","chorus_lines",0,4,tx("structureChoruses")],["bridges","bridge_lines",0,2,tx("structureBridges")]].map(([key,linesKey,min,max,label])=>(
+                <div key={key} className="rounded-lg border border-white/10 p-3 space-y-2">
+                  <p className="text-xs font-bold text-zinc-200">{label}</p>
+                  <label className="block text-[11px] text-zinc-400">{tx("structureHowMany")}
+                    <select className={inputCls+" mt-1"} value={structure[key]} onChange={(e)=>setStructure((s)=>({...s,[key]:Number(e.target.value)}))}>
+                      {Array.from({length:max-min+1},(_,i)=>min+i).map((n)=><option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-[11px] text-zinc-400">{tx("structureLinesEach")}
+                    <select className={inputCls+" mt-1"} disabled={!structure[key]} value={structure[linesKey]} onChange={(e)=>setStructure((s)=>({...s,[linesKey]:Number(e.target.value)}))}>
+                      {[2,3,4,5,6,7,8].map((n)=><option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </div>
+            <p className={"text-[11px] "+(structureLines>structureBudget?"text-amber-200":"text-zinc-400")}>
+              {tx("structureTotal").replace("{n}",structureLines)} {structureLines>structureBudget?tx("structureTooLong").replace("{max}",structureBudget):tx("structureFits").replace("{max}",structureBudget)}
+            </p>
+          </>}
+        </div>}
         <button disabled={busy||(provider==="local"&&(!status.runtime_running||!status.active_model))||(provider!=="local"&&(!providerModel||!providerConfig.providers.find((p)=>p.id===provider)?.configured))||(compositionMode==="full"?!theme.trim():!sourceLyrics.trim())} onClick={generate} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 to-orange-400 py-3.5 font-black text-white disabled:opacity-40">
           {busy?<Loader2 size={18} className="animate-spin"/>:<Sparkles size={18}/>}
           {compositionMode==="full" ? tx("fullCreate") : compositionMode==="continue" ? tx("continueCreate") : tx("chorusCreate")}
@@ -1195,11 +1315,16 @@ export default function App() {
     duration: 120, versions: 1, bpm: "", key: "", lang: "pt",
     // Silêncio máximo (s) no início e no fim da música criada e da banda; lembrado entre usos.
     maxSilence: (() => { try { const v = localStorage.getItem("socialMusicBeat.maxSilence"); return v === null ? 5 : Number(v); } catch { return 5; } })(),
+    // Introdução máxima (s) da música criada e conferência da letra; lembrados entre usos.
+    maxIntro: (() => { try { const v = localStorage.getItem("socialMusicBeat.maxIntro"); return v === null ? 10 : Number(v); } catch { return 10; } })(),
+    checkLyrics: (() => { try { return localStorage.getItem("socialMusicBeat.checkLyrics") !== "0"; } catch { return true; } })(),
   });
   const [showAdv, setShowAdv] = useState(false);
   const [styleCategory, setStyleCategory] = useState("Infantil");
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   useEffect(() => { try { localStorage.setItem("socialMusicBeat.maxSilence", String(form.maxSilence)); } catch {} }, [form.maxSilence]);
+  useEffect(() => { try { localStorage.setItem("socialMusicBeat.maxIntro", String(form.maxIntro)); } catch {} }, [form.maxIntro]);
+  useEffect(() => { try { localStorage.setItem("socialMusicBeat.checkLyrics", form.checkLyrics ? "1" : "0"); } catch {} }, [form.checkLyrics]);
 
   useEffect(() => {
     http("/api/library").then(setTracks).catch(() => {});
@@ -1252,7 +1377,9 @@ export default function App() {
         if (!saved?.file) throw new Error(tx("errNoAudio"));
         // Track the persisted file immediately before the item is appended to the prepared list.
         downloadedFiles.push(saved.file);
-        prepared.push({ id: uid(), file: saved.file, createdAt: Date.now(), ...meta });
+        // opts.afterSave: trabalho extra no arquivo salvo (conferência da música criada) que devolve campos a mais.
+        const extra = opts.afterSave ? await opts.afterSave(saved.file, prepared.length + 1, items.length) : null;
+        prepared.push({ id: uid(), file: saved.file, createdAt: Date.now(), ...meta, ...(extra || {}) });
       }
       if (!prepared.length) throw new Error(tx("errNoAudio"));
       // Persist all generated versions in a single metadata transaction.
@@ -1365,12 +1492,13 @@ export default function App() {
       const voice = form.instrumentalOnly ? "" : form.voiceKind === "female" ? "female vocals" : form.voiceKind === "male" ? "male vocals" : "";
       // Com o campo BPM preenchido, o "NNN BPM" dos modelos de estilo sai para não mandar dois andamentos.
       const caption = [form.bpm ? styleWithoutBpm(form.style) : form.style.trim(), voice].filter(Boolean).join(", ");
+      // Introdução máxima ligada: pede introdução curta ao motor (só dica; o corte vem depois).
+      const hinted = form.instrumentalOnly ? null : withShortIntro(form.lyrics, caption, form.maxIntro);
       const params = {
-        prompt: caption,
-        lyrics: form.instrumentalOnly ? "[Instrumental]" : form.lyrics.trim(),
+        prompt: hinted ? hinted.caption : caption,
+        lyrics: form.instrumentalOnly ? "[Instrumental]" : hinted.lyrics,
         task_type: "text2music",
         model: TURBO,
-        thinking: false,
         use_cot_caption: false,
         use_cot_language: false,
         vocal_language: form.lang,
@@ -1382,11 +1510,17 @@ export default function App() {
       };
       if (form.bpm) params.bpm = Number(form.bpm);
       if (form.key) params.key_scale = form.key;
-      phase(tx("phaseSendMusic"));
-      const id = await submitTask(params, undefined, uiLanguage);
-      phase(tx("phaseCreateMusic"));
-      const items = await waitResult(id, uiLanguage);
+      const { items, planner } = await generateWithPlanner(params, uiLanguage, phase, { send: tx("phaseSendMusic"), create: tx("phaseCreateMusic") });
       phase(tx("phaseSaving"));
+      const lyrics = form.instrumentalOnly ? "" : form.lyrics.trim();
+      const afterSave = lyrics
+        ? async (file) => {
+            const review = await reviewSong(file, lyrics, form.lang, form.maxIntro, form.checkLyrics, phase, tx);
+            phase(tx("phaseSaving"));
+            if (!review) return { planner };
+            return review.duration ? { review, planner, duration: review.duration } : { review, planner };
+          }
+        : undefined;
       await saveItems(items, (it, n, total) => {
         const m = it.metas || {};
         return {
@@ -1395,11 +1529,12 @@ export default function App() {
           lyrics: form.instrumentalOnly ? "" : form.lyrics.trim(),
           language: form.lang,
           style: caption,
-          bpm: m.bpm ?? null,
-          key: m.keyscale || "",
+          // Sem o planejador o motor devolve "N/A": guarda só número de verdade (o cartão mostraria "NaN BPM").
+          bpm: Number.isFinite(Number(m.bpm)) && Number(m.bpm) > 0 ? Number(m.bpm) : (form.bpm ? Number(form.bpm) : null),
+          key: m.keyscale && m.keyscale !== "N/A" ? m.keyscale : form.key || "",
           duration: m.duration ?? null,
         };
-      }, { maxSilence: form.maxSilence });
+      }, { maxSilence: form.maxSilence, afterSave });
     });
   };
 
@@ -1697,6 +1832,21 @@ export default function App() {
                       onChange={(e) => set("maxSilence", Math.max(0, Math.min(60, Number(e.target.value) || 0)))} />
                     <span className="mt-1 block text-[11px] font-normal text-zinc-500">{tx("maxSilenceHint")}</span>
                   </label>
+                  {!form.instrumentalOnly && (
+                    <>
+                      <label className="block text-xs font-semibold text-zinc-300">{tx("maxIntro")}
+                        <input className={inputCls + " mt-1"} type="number" min={0} max={60} step={1} value={form.maxIntro}
+                          onChange={(e) => set("maxIntro", Math.max(0, Math.min(60, Number(e.target.value) || 0)))} />
+                        <span className="mt-1 block text-[11px] font-normal text-zinc-500">{tx("maxIntroHint")}</span>
+                      </label>
+                      <label className="flex items-start gap-2 text-xs font-semibold text-zinc-300">
+                        <input type="checkbox" className="mt-0.5 accent-pink-500" checked={form.checkLyrics} onChange={(e) => set("checkLyrics", e.target.checked)} />
+                        <span>{tx("checkLyrics")}
+                          <span className="mt-1 block text-[11px] font-normal text-zinc-500">{tx("checkLyricsHint")}</span>
+                        </span>
+                      </label>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -1734,9 +1884,10 @@ export default function App() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-bold">{t.title}</div>
                       <div className="truncate text-xs text-zinc-400">
-                        {tx(t.kind === "song" ? "trackSong" : t.kind === "instrumental" ? "trackInstrumental" : t.kind === "voz" ? "trackVoice" : t.kind === "banda" ? "trackBand" : "trackGeneric")}{t.bpm ? ` • ${Math.round(t.bpm)} BPM` : ""}{t.key ? ` • ${t.key}` : ""}
+                        {tx(t.kind === "song" ? "trackSong" : t.kind === "instrumental" ? "trackInstrumental" : t.kind === "voz" ? "trackVoice" : t.kind === "banda" ? "trackBand" : "trackGeneric")}{Number(t.bpm) > 0 ? ` • ${Math.round(Number(t.bpm))} BPM` : ""}{t.key && t.key !== "N/A" ? ` • ${t.key}` : ""}
                       </div>
                       {t.style && <div className="truncate text-[11px] text-zinc-600">{t.style}</div>}
+                      <ReviewNote review={t.review} planner={t.planner} tx={tx} />
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button

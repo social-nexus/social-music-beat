@@ -187,6 +187,8 @@ _SEPARATION_STAGING_RE = re.compile(
 )
 _LIBRARY_STAGING_RE = re.compile(r"\.biblioteca\.json\.[0-9a-f]{32}\.tmp")
 _JOBS_STAGING_RE = re.compile(r"\.separation_jobs\.json\.[0-9a-f]{32}\.tmp")
+# Voz temporária da conferência da música criada (revisao.py).
+_REVIEW_STAGING_RE = re.compile(r"\.revisao\.[0-9a-f]{32}\.tmp\.wav")
 _AUDIO_STAGING_RE = re.compile(r"\.(?:\d+_[0-9a-f]{6,32}|" + _NEW_BASE + r")\.[A-Za-z0-9]+\.[0-9a-f]{32}\.tmp")
 # Inclui as faixas separadas (voz/instrumental): antes o padrão as recusava e excluir uma
 # delas da biblioteca dava "nome de arquivo inválido".
@@ -243,6 +245,7 @@ def cleanup_stale_staging_files(now=None):
         if not (_SEPARATION_STAGING_RE.fullmatch(path.name)
                 or _LIBRARY_STAGING_RE.fullmatch(path.name)
                 or _JOBS_STAGING_RE.fullmatch(path.name)
+                or _REVIEW_STAGING_RE.fullmatch(path.name)
                 or _AUDIO_STAGING_RE.fullmatch(path.name)):
             continue
         try:
@@ -1091,8 +1094,8 @@ def _stage_separation_outputs(stem, outputs, samplerate, write_audio):
         raise
 
 
-def separate_file(src: Path, stem: str):
-    """Separa em voz e instrumental. Receita igual à do próprio Demucs."""
+def _demucs_sources(src: Path):
+    """Roda o Demucs no arquivo inteiro. Devolve (modelo, fontes [n, 2, amostras])."""
     import soundfile as sf
     import torch
     import torchaudio
@@ -1111,7 +1114,14 @@ def separate_file(src: Path, stem: str):
     wav = (wav - ref.mean()) / (ref.std() + 1e-8)
     with torch.no_grad():
         sources = apply_model(model, wav[None], device="cpu", split=True, overlap=0.25, progress=False)[0]
-    sources = sources * (ref.std() + 1e-8) + ref.mean()
+    return model, sources * (ref.std() + 1e-8) + ref.mean()
+
+
+def separate_file(src: Path, stem: str):
+    """Separa em voz e instrumental. Receita igual à do próprio Demucs."""
+    import soundfile as sf
+
+    model, sources = _demucs_sources(src)
     vi = model.sources.index("vocals")
     vocals = sources[vi]
     inst = sum(sources[i] for i in range(len(model.sources)) if i != vi)
@@ -1203,6 +1213,134 @@ def job_status(jid: str):
         if jid not in jobs:
             raise HTTPException(404, "Tarefa não encontrada.")
         return dict(jobs[jid])
+
+
+# ---------------------------------------------------------------- conferência da música criada
+# Depois de criar uma música com letra: separa a voz (Demucs), o Whisper ouve a voz com o tempo de
+# cada palavra, a letra é casada com o que foi ouvido (revisao.py). Com isso a introdução longa é
+# cortada e as linhas que o ACE-Step não cantou ficam anotadas na faixa.
+reviews = {}
+_reviews_lock = threading.Lock()
+_REVIEWS_TTL_SECONDS = 60 * 60
+REVIEW_WHISPER_MODEL = "small"
+
+
+def _update_review(jid, **changes):
+    with _reviews_lock:
+        if jid in reviews:
+            reviews[jid].update(changes)
+
+
+def _prune_reviews(now=None):
+    now = time.time() if now is None else now
+    with _reviews_lock:
+        for jid, info in list(reviews.items()):
+            if info.get("finished_at") and now - info["finished_at"] > _REVIEWS_TTL_SECONDS:
+                reviews.pop(jid, None)
+
+
+def review_song(src: Path, lyrics: str, language, max_intro, check_lyrics: bool, step=lambda s: None):
+    """Confere a música em `src` e corta a introdução no próprio arquivo, se passar de `max_intro`."""
+    import soundfile as sf
+    import revisao
+    import legenda
+
+    lines = revisao.sung_lines(lyrics)
+    if not lines:
+        return {"skipped": "no-lyrics"}
+    if not legenda.whisper_instalado():
+        return {"skipped": "no-whisper"}
+    step("voice")
+    with _separation_job_lock:
+        model, sources = _demucs_sources(src)
+    import torchaudio
+
+    vocals = sources[model.sources.index("vocals")].mean(0)
+    vocals16 = torchaudio.functional.resample(vocals, model.samplerate, 16000).clamp(-1, 1).numpy()
+    del sources
+    temp = DATA / f".revisao.{uuid.uuid4().hex}.tmp.wav"
+    step("listen")
+    try:
+        sf.write(str(temp), vocals16, 16000, subtype="PCM_16")
+        lang = language if isinstance(language, str) and re.fullmatch(r"[a-z]{2,3}", language) else None
+        try:
+            heard = legenda.ouvir_palavras(str(temp), REVIEW_WHISPER_MODEL, idioma=lang, beam_size=5)
+        except ValueError:  # idioma que o Whisper não conhece: deixa ele detectar
+            heard = legenda.ouvir_palavras(str(temp), REVIEW_WHISPER_MODEL, idioma=None, beam_size=5)
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+    aligned = revisao.align_lines(lines, heard)
+    first = revisao.first_sung_time(aligned, heard)
+    with sf.SoundFile(str(src)) as handle:
+        samplerate, fmt, subtype = handle.samplerate, handle.format, handle.subtype
+        audio = handle.read(dtype="float32", always_2d=True)
+    cut = revisao.intro_cut_point(first, max_intro, revisao.rms_frames(audio, samplerate))
+    duration = audio.shape[0] / samplerate
+    if cut:
+        step("trim")
+        trimmed = revisao.cut_intro(audio, samplerate, cut)
+        staged = src.with_name(f".{src.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            sf.write(str(staged), trimmed, samplerate, format=fmt, subtype=subtype)
+            os.replace(staged, src)
+        except OSError:
+            try:
+                staged.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        duration = trimmed.shape[0] / samplerate
+    summary = revisao.summarize(aligned, first, cut, duration)
+    if not check_lyrics:
+        summary.update(lines=None, missing=[])
+    return summary
+
+
+def run_review(jid, src, lyrics, language, max_intro, check_lyrics):
+    try:
+        result = review_song(src, lyrics, language, max_intro, check_lyrics, step=lambda s: _update_review(jid, step=s))
+        _update_review(jid, status="done", result=result, finished_at=time.time())
+    except Exception as e:  # a música continua salva; só a conferência falhou
+        _update_review(jid, status="error", msg=f"{type(e).__name__}: {e}"[:400], finished_at=time.time())
+
+
+@app.post("/api/review")
+def start_review(payload: dict):
+    import revisao
+
+    raw = payload.get("file", "")
+    if not isinstance(raw, str) or not raw.startswith("/musicas/"):
+        raise HTTPException(400, "Nome de arquivo de áudio inválido.")
+    name = raw.removeprefix("/musicas/")
+    if Path(name).name != name or Path(name).suffix.casefold() not in {".wav", ".flac", ".mp3"}:
+        raise HTTPException(400, "Nome de arquivo de áudio inválido.")
+    src = DATA / name
+    if not src.is_file():
+        raise HTTPException(404, "Arquivo de áudio não encontrado.")
+    lyrics = payload.get("lyrics") if isinstance(payload.get("lyrics"), str) else ""
+    max_intro = revisao.limit_intro(payload.get("max_intro", revisao.DEFAULT_MAX_INTRO))
+    check_lyrics = payload.get("check_lyrics", True) is not False
+    _prune_reviews()
+    jid = uuid.uuid4().hex
+    with _reviews_lock:
+        reviews[jid] = {"status": "running", "step": "queued", "created_at": time.time()}
+    threading.Thread(
+        target=run_review,
+        args=(jid, src, lyrics[:20000], payload.get("language"), max_intro, check_lyrics),
+        daemon=True,
+    ).start()
+    return {"job": jid}
+
+
+@app.get("/api/review/{jid}")
+def review_status(jid: str):
+    with _reviews_lock:
+        if jid not in reviews:
+            raise HTTPException(404, "Tarefa não encontrada.")
+        return dict(reviews[jid])
 
 
 # ---------------------------------------------------------------- arquivos e interface

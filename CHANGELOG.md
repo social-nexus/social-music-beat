@@ -1,6 +1,10 @@
 # Histórico de alterações
 
 ## [3.1.0]
+- Criar música usa o planejador do ACE-Step (5Hz LM, `thinking`) sempre que o motor o carregou; sem ele, repete o pedido sem planejador e avisa na faixa como ligá-lo. O planejador organiza a letra no tempo e o motor pula bem menos linhas.
+- Nova opção "Introdução máxima" (padrão 10 s): depois de criar, a voz é separada (Demucs), o Whisper acha a primeira linha da letra (vocalizes não contam) e a introdução que passar do limite é cortada com fade-in. A letra também leva `[Intro - short]` e o estilo "short intro" como dica.
+- Nova opção "Conferir se a letra foi toda cantada": a faixa mostra quantas e quais linhas o motor não cantou, para criar de novo quando fizer falta. Falhar na conferência nunca perde a música.
+- Compositor IA: nova opção "Escolher a estrutura da música" com a quantidade de versos (1–4), refrões (0–4) e pontes (0–2) e as linhas de cada parte (2–8). A IA segue essa ordem, o programa corta as linhas que passarem do limite e a tela avisa quando o total passa do recomendado para a duração.
 - Local AI job polling now returns a detached snapshot under the state lock, preventing concurrent workers from exposing mutable or inconsistent job state; regression tests added.
 - Added regression coverage for restoring deletion quarantines belonging to full-UUID imported models.
 - Imported GGUF models now use full UUID-based IDs to reduce collision risk; cleanup and deletion/recovery validation remain compatible with legacy 10-character IDs. Regression test added for full-UUID staging cleanup.

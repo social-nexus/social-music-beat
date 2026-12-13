@@ -1409,6 +1409,78 @@ def lyric_line_budget(duration: int) -> int:
     return max(6, min(45, int(sung // 6)))
 
 
+# Estrutura escolhida pelo usuário: (parte, campo da quantidade, mínimo, máximo) de quantidade e de linhas por parte.
+STRUCTURE_PARTS = (("verse", "verses", 1, 4), ("chorus", "choruses", 0, 4), ("bridge", "bridges", 0, 2))
+STRUCTURE_LINES = (2, 8)
+
+
+def parse_structure(raw):
+    """{"verses": 2, "verse_lines": 4, ...} -> {"verse": (2, 4), ...}, ou None se não veio estrutura."""
+    if not isinstance(raw, dict):
+        return None
+    plan = {}
+    for key, count_field, low, high in STRUCTURE_PARTS:
+        try:
+            count = int(raw.get(count_field, low))
+            lines = int(raw.get(key + "_lines", 4))
+        except (TypeError, ValueError):
+            raise ValueError("Estrutura inválida.")
+        plan[key] = (max(low, min(high, count)), max(STRUCTURE_LINES[0], min(STRUCTURE_LINES[1], lines)))
+    return plan
+
+
+def structure_sections(plan):
+    """Ordem das partes: verso e refrão alternados, cada ponte seguida de um refrão guardado para ela."""
+    verses, _ = plan["verse"]
+    choruses, _ = plan["chorus"]
+    bridges, _ = plan["bridge"]
+    after_bridge = min(bridges, max(0, choruses - 1))
+    left = choruses - after_bridge
+    order = []
+    for i in range(1, verses + 1):
+        order.append(("verse", f"Verse {i}" if verses > 1 else "Verse"))
+        if left:
+            order.append(("chorus", "Chorus"))
+            left -= 1
+    for _ in range(bridges):
+        order.append(("bridge", "Bridge"))
+        if after_bridge:
+            order.append(("chorus", "Chorus"))
+            after_bridge -= 1
+    order += [("chorus", "Chorus")] * left
+    return order
+
+
+_SECTION_KIND = (("pre-chorus", None), ("pre chorus", None), ("verse", "verse"), ("verso", "verse"),
+                 ("chorus", "chorus"), ("refr", "chorus"), ("coro", "chorus"), ("estribillo", "chorus"),
+                 ("bridge", "bridge"), ("ponte", "bridge"), ("puente", "bridge"))
+
+
+def _section_kind(tag: str):
+    tag = tag.lower()
+    for word, kind in _SECTION_KIND:
+        if word in tag:
+            return kind
+    return None
+
+
+def limit_section_lines(lyrics: str, plan) -> str:
+    """Corta as linhas que passarem do limite de cada parte (a IA às vezes escreve a mais)."""
+    out, kind, count = [], None, 0
+    for line in lyrics.splitlines():
+        tag = re.fullmatch(r"\s*\[([^\]]+)\]\s*", line)
+        if tag:
+            kind, count = _section_kind(tag.group(1)), 0
+            out.append(line)
+            continue
+        if line.strip() and kind in plan:
+            count += 1
+            if count > plan[kind][1]:
+                continue
+        out.append(line)
+    return "\n".join(out)
+
+
 @router.post("/generate-lyrics")
 async def generate_lyrics(payload: dict, request: Request):
     _guard_local_request(request)
@@ -1437,6 +1509,10 @@ async def generate_lyrics(payload: dict, request: Request):
     language = str(payload.get("language", "português do Brasil"))
     if language not in ("português do Brasil", "inglês", "espanhol"):
         raise HTTPException(400, "Idioma inválido.")
+    try:
+        plan = parse_structure(payload.get("structure")) if mode == "full" else None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     if mode == "full" and not theme:
         raise HTTPException(400, "Informe o tema ou a história da música.")
     if mode in ("continue", "chorus") and not source_lyrics:
@@ -1469,7 +1545,20 @@ async def generate_lyrics(payload: dict, request: Request):
                    + melody_words + ". Preserve essas palavras literalmente quando elas fizerem parte da composição já escrita. "
                    "Se a gravação for da parte que falta, use as palavras fornecidas como núcleo e complete somente o necessário. ")
     header = _lyrics_header(language)
-    if mode == "full":
+    if mode == "full" and plan:
+        sections = structure_sections(plan)
+        layout = ", ".join(f"[{tag}] ({plan[kind][1]} linhas)" for kind, tag in sections)
+        total = sum(plan[kind][1] for kind, _ in sections)
+        instructions = (
+            f"Crie uma música original do zero. Tema: {theme}. {common}Duração aproximada: {duration} segundos. "
+            f"Siga EXATAMENTE esta estrutura, nesta ordem e sem acrescentar outras partes (nem Intro, Pré-refrão ou Outro): {layout}. "
+            f"Cada parte deve ter EXATAMENTE o número de linhas indicado, {total} linhas cantadas no total. "
+            "Cada linha com no máximo 10 sílabas e cabendo em um fôlego. Cada verso deve ter métrica regular e rimas consistentes. "
+            "O refrão deve ser curto, marcante e repetido exatamente igual sempre que voltar. "
+            "Não use parênteses, emojis ou nomes de artistas. "
+            + header + "[Verse 1]\n...\n[Chorus]\n...\nNão escreva comentários antes ou depois do formato."
+        )
+    elif mode == "full":
         target_lines = lyric_line_budget(duration)
         structure = ("[Verse 1], [Chorus], [Verse 2], [Chorus], [Bridge], [Chorus], [Outro]" if duration < 240 else
                      "[Verse 1], [Chorus], [Verse 2], [Chorus], [Bridge], [Verse 3], [Chorus], [Outro]")
@@ -1511,6 +1600,8 @@ async def generate_lyrics(payload: dict, request: Request):
         model = str(payload.get("provider_model", "")).strip()
         try:
             generated = await generate_with_provider(provider, model, system, instructions)
+            if plan:
+                generated = limit_section_lines(generated, plan)
             return {"lyrics": generated, "model": f"{provider}/{model}", "mode": mode, "provider": provider}
         except (RuntimeError, ValueError) as exc:
             raise HTTPException(502, str(exc)[:350])
@@ -1527,6 +1618,8 @@ async def generate_lyrics(payload: dict, request: Request):
         generated = data["choices"][0]["message"]["content"].strip()
         if not generated:
             raise ValueError("O modelo retornou uma resposta vazia.")
+        if plan:
+            generated = limit_section_lines(generated, plan)
         return {"lyrics": generated, "model": ACTIVE_MODEL, "mode": mode}
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
         raise HTTPException(502, f"Falha ao gerar letra com o modelo local: {str(exc)[:250]}")
